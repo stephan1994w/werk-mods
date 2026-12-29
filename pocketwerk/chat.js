@@ -232,7 +232,7 @@ function paintQueue(items=[]){
 function paint(chat,first=false){
  if(!$('#log'))return;
  const log=$('#log'),follow=first||(following&&log.scrollTop>=lastBottom-56);following=follow;
- gallery=chat.gallery||[];const library=$('#pageLibrary');library.hidden=!gallery.length;library.dataset.page=gallery[0]?.key||'';library.textContent='Latest preview';
+ gallery=chat.gallery||[];
  const receipt=$('#waiting')?.dataset.receipt;
  if(chat.queued?.length||!receipt||chat.running===false||(chat.messages||[]).some(m=>m.role==='You'&&m.text===receipt)){
   if(receipt)delete $('#waiting').dataset.receipt;
@@ -277,7 +277,7 @@ function messageForm(bot=false){return '<form id="send"><label class="clip" aria
 function enterChat(t,chat){
  endChat();$('header').replaceChildren();chatId=t.id;document.body.classList.add('chatting');
  const space=t.bot?'Bot':data.spaces.find(w=>w.id===t.workspaceId)?.name;
- main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>'+esc(t.title||'Untitled')+'</b><small>'+esc(space)+'</small><button id="pageLibrary" data-page="" hidden></button></div>'+toggle()+'</div><div id="log"><div id="rows"></div><p id="empty">No cached messages yet.</p><div id="decide"></div><div id="live" role="status"></div></div><div id="dock"><button id="jump" hidden aria-label="Jump to latest">↓</button><small id="filename"></small>'+(data.mobile?messageForm(t.bot):'')+'</div>';
+ main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>'+esc(t.title||'Untitled')+'</b><small>'+esc(space)+'</small></div>'+toggle()+'</div><div id="log"><div id="rows"></div><p id="empty">No cached messages yet.</p><div id="decide"></div><div id="live" role="status"></div></div><div id="dock"><button id="jump" hidden aria-label="Jump to latest">↓</button><small id="filename"></small>'+(data.mobile?messageForm(t.bot):'')+'</div>';
  $('.goBack').setAttribute('aria-label','Back');
  trackChat();
  paint(chat,true);if(data.mobile)startStream();
