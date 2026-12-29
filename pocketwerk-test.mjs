@@ -15,7 +15,7 @@ const rows=[{id:'visible',workspaceId:'a',running:true},{id:'hidden',workspaceId
 store.set('excluded',['b']);store.set('renewWireGuard',false);
 let notify;const ctx={onThreadEvent(fn){notify=fn},storage:{get:k=>store.get(k),set:(k,v)=>store.set(k,v)},settings:{get(){},onChange(){}},ui:{registerCommand(){},registerPanel(){},confirm:async o=>{code=o.message.match(/Enter (\d{8})/)?.[1];return true}},rpc:{handle:(k,h)=>rpc[k]=h},workspace:{onEnabledChange(){},isEnabled:()=>true,workspaces:()=>[{id:'a'},{id:'b'}],threads:()=>rows},threads:{events:id=>id==='visible'?events:[],running:id=>id==='visible',respondApproval:(id,x)=>decided.push(x),create:async x=>{const t={...x,id:'created'};rows.push(t);return t},saveAttachment:async(id,f)=>({name:f.name})},bots:{all:()=>[{threadId:'bot',name:'Test'}],deliver:(id,p)=>{delivered.push([id,p]);return id==='visible'?'queue-id':null}}};
 const ip='10.42.9.1',host=ip+':43871';let token='';
-async function post(path,input={},peer='10.42.9.2',origin='http://'+host){const req={method:'POST',url:'/trusted/'+path,headers:{origin,host,'content-type':'application/json',cookie:token},socket:{remoteAddress:peer,localAddress:ip},setEncoding(){},async *[Symbol.asyncIterator](){yield JSON.stringify(input)}};const res=Object.assign(new EventEmitter(),{setHeader(k,v){if(k==='Set-Cookie'){assert.match(v,/HttpOnly; SameSite=Strict; Path=\/trusted\//);token=v.split(';')[0]}},chunks:[],write(raw){if(raw.trim())this.chunks.push(JSON.parse(raw))},writeHead(n){this.status=n},end(raw){this.ended=true;this.data=raw&&JSON.parse(raw);this.emit('finish')}});await servers[ip].handle(req,res);return res}
+async function post(path,input={},peer='10.42.9.2',origin='http://10.42.9.1:43871',ip='10.42.9.1',host=ip+':43871'){const req={method:'POST',url:'/trusted/'+path,headers:{origin,host,'content-type':'application/json',cookie:token},socket:{remoteAddress:peer,localAddress:ip},setEncoding(){},async *[Symbol.asyncIterator](){yield JSON.stringify(input)}};const res=Object.assign(new EventEmitter(),{setHeader(k,v){if(k==='Set-Cookie'){assert.match(v,/HttpOnly; SameSite=Strict; Path=\/trusted\//);token=v.split(';')[0]}},chunks:[],write(raw){if(raw.trim())this.chunks.push(JSON.parse(raw))},writeHead(n){this.status=n},end(raw){this.ended=true;this.data=raw&&JSON.parse(raw);this.emit('finish')}});await servers[ip].handle(req,res);return res}
 await mod.onStart(ctx);
 try{
  assert.equal(Object.keys(servers).length,0);
@@ -31,7 +31,13 @@ try{
  await assert.rejects(rpc.configure({...c,mac:'10.42.9.4'}));
  assert.equal((await rpc.discover())[0].mobile,true);
  for(const peer of ['100.70.1.3','100.70.1.4'])await assert.rejects(rpc.configure({mode:'Tailscale',mac:'100.70.1.1',peer,full:false}),/not online/);
- await rpc.configure({mode:'Tailscale',mac:'100.70.1.1',peer:'100.70.1.2',full:false});assert.ok(servers['100.70.1.1'].listening);
+ const single=await rpc.configure({mode:'Tailscale',mac:'100.70.1.1',peer:'100.70.1.2',full:false});assert.ok(servers['100.70.1.1'].listening);
+ assert.match(single.link,/^http:\/\/100\.70\.1\.1:43871\/#pair=[a-f0-9]{48}$/);
+ const scan=peer=>post('pair',{code:single.link.split('=')[1]},peer,'http://100.70.1.1:43871','100.70.1.1');
+ assert.equal((await scan('100.70.1.3')).status,403);
+ assert.equal((await scan('100.70.1.2')).status,200);
+ assert.equal((await scan('100.70.1.2')).status,401);
+ assert.equal((await rpc.control()).expires,0);
  await rpc.configure({...c,full:false});assert.ok(!servers['100.70.1.1'].listening);
  await rpc.pairDevice({manual:true});assert.equal((await post('pair',{code})).status,200);
  assert.equal((await post('act',{kind:'send'})).status,404);

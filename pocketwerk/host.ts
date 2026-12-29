@@ -184,14 +184,21 @@ function startPhone(ctx,handle){
   ctx.rpc.handle('configure',async input=>{
     if(!valid(input)||!addresses(input.mode).includes(input.mac))throw Error('Connect your VPN and check both private addresses.');
     const {mode,mac,peer,full}=input;
-    if(!await ctx.ui.confirm({title:'Enable Pocketwerk on '+mode+'?',message:'Only '+peer+' can pair with '+mac+'. '+(full?'Allow messages, files, all bot chats and supported approvals using your Mac permissions.':'Read thread history only.')+' Existing pairings will be revoked.',confirmLabel:'Enable'}))return false;
+    if(!await ctx.ui.confirm({title:'Enable Pocketwerk on '+mode+'?',message:'Only '+peer+' can pair with '+mac+'. '+(full?'Allow messages, files, all bot chats and supported approvals using your Mac permissions.':'Read thread history only.')+(devices.size?' Existing pairings will be revoked.':'')+(mode==='Tailscale'?' Scan only with your own phone. Trust expires after 30 inactive days.':''),confirmLabel:mode==='Tailscale'?'Enable and show QR':'Enable'}))return false;
     if(stopped||!addresses(mode).includes(mac))return false;
     if(mode==='Tailscale'){
       const peers=await discover();
       if(stopped)return false;
       if(!peers.some(p=>p.ip===peer&&p.online))throw Error('Phone not online in Tailscale. Refresh and select your phone again.');
     }
-    change({mode,mac,peer,full});return true;
+    change({mode,mac,peer,full});
+    if(mode!=='Tailscale')return true;
+    const listener=phoneServer;
+    if(listener&&!listener.listening)await new Promise(resolve=>{
+      const done=()=>{for(const event of ['listening','error','close'])listener.off(event,done);resolve()};
+      for(const event of ['listening','error','close'])listener.once(event,done);
+    });
+    return listener?.listening&&listener===phoneServer?issuePairing():true;
   });
   watch();const timer=setInterval(watch,10000);
   stopPhone=()=>{stopped=true;clearInterval(timer);close()};
@@ -508,6 +515,11 @@ const assets = new Map(Object.entries({
   '/manifest.webmanifest':'application/manifest+json','/icon.png':'image/png','/small.png':'image/png'
 }));
 let pairing;
+function issuePairing(manual=false){
+  const code=manual?String(randomInt(10000000,100000000)):randomBytes(24).toString('hex');
+  pairing={code,origin:phoneOrigin,until:Date.now()+120000,tries:5};
+  return {link:phoneOrigin+'/#pair='+code,expires:pairing.until};
+}
 const devices=new Map();
 const trustSeconds=30*86400;
 const fingerprint=token=>createHash('sha256').update(token).digest('hex');
@@ -595,10 +607,9 @@ export default {
       if(!current?.listening||!config)return {};
       if(!await ctx.ui.confirm({title:'Pair your phone?',message:'Only scan on your own phone. Trust lasts until revoked or inactive for 30 days. '+(config.full?'Includes messaging, attachments, all bots and supported approvals.':'Read-only thread history.'),confirmLabel:'Pair'}))return {};
       if(current!==phoneServer||!current.listening)return {};
-      const code=payload?.manual?String(randomInt(10000000,100000000)):randomBytes(24).toString('hex');
-      pairing={code,origin:phoneOrigin,until:Date.now()+120000,tries:5};
-      if(payload?.manual){await ctx.ui.confirm({title:'Open '+phoneOrigin,message:'Enter '+code+' within two minutes.',confirmLabel:'Close'});return {manual:true}}
-      return {link:phoneOrigin+'/#pair='+code,expires:pairing.until};
+      const result=issuePairing(!!payload?.manual);
+      if(payload?.manual){await ctx.ui.confirm({title:'Open '+phoneOrigin,message:'Enter '+pairing.code+' within two minutes.',confirmLabel:'Close'});return {manual:true}}
+      return result;
     });
     ctx.rpc.handle('disconnect',payload=>{
       if(payload?.all===true)reset();else if(payload?.cancel===true)pairing=undefined;
