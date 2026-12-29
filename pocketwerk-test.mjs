@@ -8,7 +8,7 @@ const source=readFileSync(url,'utf8').replace(/^import .*$/gm,'').replaceAll('im
 const servers={},rpc={},store=new Map(),events=[{type:'turn.started',text:'Hello'},{type:'approval.request',requestId:'pending',action:{kind:'exec',command:'echo ok'}}];
 let code,delivered=[],decided=[];
 function createServer(handle){return Object.assign(new EventEmitter(),{handle,listen(port,ip,cb){servers[ip]=this;this.listening=true;cb?.()},close(){this.listening=false},closeAllConnections(){}})}
-let queueSocket;const deps={generateKeyPairSync,isIPv4,existsSync,mkdtempSync,writeFileSync,unlinkSync,rmdirSync,tmpdir,realpathSync:p=>p,constants:{O_RDONLY:0,O_NOFOLLOW:1,O_NONBLOCK:2},openSync:()=>77,fstatSync:()=>({size:4,nlink:1,isFile:()=>true}),closeSync:()=>{},homedir:()=>"/test",join:(...args)=>args.join("/"),createConnection:()=>queueSocket=Object.assign(new EventEmitter(),{setEncoding(){},destroy(){}}),createHash,url,createServer,readFileSync:(p,...args)=>p===77?Buffer.from("test"):readFileSync(p,...args),randomBytes,randomInt,networkInterfaces:()=>({utun1:[{address:'10.42.9.1'},{address:'100.70.1.1'}]})};
+let queueSocket;const deps={process,execFile:(bin,args,opts,cb)=>{assert.equal(opts.env.TAILSCALE_BE_CLI,'1');cb(null,JSON.stringify({BackendState:'Running',Self:{TailscaleIPs:['100.70.1.1']},Peer:{a:{HostName:'Phone',OS:'android',Online:true,TailscaleIPs:['100.70.1.2']},b:{OS:'iOS',Online:false,TailscaleIPs:['100.70.1.3']}}}))},generateKeyPairSync,isIPv4,existsSync:()=>true,mkdtempSync,writeFileSync,unlinkSync,rmdirSync,tmpdir,realpathSync:p=>p,constants:{O_RDONLY:0,O_NOFOLLOW:1,O_NONBLOCK:2},openSync:()=>77,fstatSync:()=>({size:4,nlink:1,isFile:()=>true}),closeSync:()=>{},homedir:()=>"/test",join:(...args)=>args.join("/"),createConnection:()=>queueSocket=Object.assign(new EventEmitter(),{setEncoding(){},destroy(){}}),createHash,url,createServer,readFileSync:(p,...args)=>p===77?Buffer.from("test"):readFileSync(p,...args),randomBytes,randomInt,networkInterfaces:()=>({utun1:[{address:'10.42.9.1'},{address:'100.70.1.1'}]})};
 const boot=()=>Function(...Object.keys(deps),source)(...Object.values(deps));
 let mod=boot();
 const rows=[{id:'visible',workspaceId:'a',running:true},{id:'hidden',workspaceId:'b'}];
@@ -29,6 +29,8 @@ try{
  const c={mode:'WireGuard',mac:ip,peer:'10.42.9.2',full:true};
  await assert.rejects(rpc.configure({...c,peer:'8.8.8.8'}));
  await assert.rejects(rpc.configure({...c,mac:'10.42.9.4'}));
+ assert.equal((await rpc.discover())[0].mobile,true);
+ for(const peer of ['100.70.1.3','100.70.1.4'])await assert.rejects(rpc.configure({mode:'Tailscale',mac:'100.70.1.1',peer,full:false}),/not online/);
  await rpc.configure({mode:'Tailscale',mac:'100.70.1.1',peer:'100.70.1.2',full:false});assert.ok(servers['100.70.1.1'].listening);
  await rpc.configure({...c,full:false});assert.ok(!servers['100.70.1.1'].listening);
  await rpc.pairDevice({manual:true});assert.equal((await post('pair',{code})).status,200);

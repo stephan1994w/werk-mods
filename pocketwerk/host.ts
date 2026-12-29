@@ -19,11 +19,11 @@ import {tmpdir} from 'node:os';
 async function discover(){
   const bin=['/Applications/Tailscale.app/Contents/MacOS/Tailscale','/opt/homebrew/bin/tailscale','/usr/local/bin/tailscale'].find(existsSync);
   if(!bin)return [];
-  const raw=await new Promise(resolve=>execFile(bin,['status','--json'],{timeout:3000,maxBuffer:2000000},(err,out)=>resolve(err?'':out)));
+  const raw=await new Promise(resolve=>execFile(bin,['status','--json'],{timeout:3000,maxBuffer:2000000,env:{...process.env,TAILSCALE_BE_CLI:'1'}},(err,out)=>resolve(err?'':out)));
   try{
     const info=JSON.parse(raw);
     if(info.BackendState!=='Running'||!info.Self.TailscaleIPs.some(ip=>addresses('Tailscale').includes(ip)))return [];
-    return Object.values(info.Peer||{}).map(p=>({name:p.HostName||p.OS||'Device',ip:p.TailscaleIPs.find(ip=>validIP('Tailscale',ip))})).filter(p=>p.ip);
+    return Object.values(info.Peer||{}).map(p=>({name:p.HostName||p.OS||'Device',online:p.Online===true,mobile:/^(android|ios|ipados)$/i.test(p.OS),ip:p.TailscaleIPs?.find(ip=>validIP('Tailscale',ip))})).filter(p=>p.ip);
   }catch{return []}
 }
 function keys(){
@@ -186,6 +186,11 @@ function startPhone(ctx,handle){
     const {mode,mac,peer,full}=input;
     if(!await ctx.ui.confirm({title:'Enable Pocketwerk on '+mode+'?',message:'Only '+peer+' can pair with '+mac+'. '+(full?'Allow messages, files, all bot chats and supported approvals using your Mac permissions.':'Read thread history only.')+' Existing pairings will be revoked.',confirmLabel:'Enable'}))return false;
     if(stopped||!addresses(mode).includes(mac))return false;
+    if(mode==='Tailscale'){
+      const peers=await discover();
+      if(stopped)return false;
+      if(!peers.some(p=>p.ip===peer&&p.online))throw Error('Phone not online in Tailscale. Refresh and select your phone again.');
+    }
     change({mode,mac,peer,full});return true;
   });
   watch();const timer=setInterval(watch,10000);

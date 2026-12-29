@@ -107,7 +107,8 @@ function draw(chat={}){
  endChat();
  header();nav.hidden=false;
  const dest=(t,i)=>button(svg(i)+t,t,tab===t?'active':'');
- nav.innerHTML=dest('Pocket',0)+dest('Threads',1)+(data.mobile?button(artwork.peek+'<span>New</span>','New','new peek')+dest('Bots',2)+dest('Review',11):button(artwork.peek+'<span>Sync</span>','sync','new peek'));
+ nav.classList.toggle('compactNav',!data.mobile);
+ nav.innerHTML=dest('Pocket',0)+(data.mobile?dest('Threads',1)+button(artwork.peek+'<span>New</span>','New','new peek')+dest('Bots',2)+dest('Review',11):button(artwork.peek+'<span>Sync</span>','sync','new peek')+dest('Threads',1));
  if(tab==='settings'){main.innerHTML=connection();return}
  if(tab==='New'){main.innerHTML='<h1>New thread</h1>'+composer(true);return}
  if(selected){const t=item(selected);if(t){enterChat(t,chat);return}selected=''}
