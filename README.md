@@ -1,6 +1,24 @@
 # n8n Werk mods
 
-These mods add panels and shortcuts to n8n Werk. Install them individually. Each folder contains a complete mod, so there’s no build step.
+Pick a mod in Werk, or name the one you want. Each mod is a complete folder with no build step.
+
+## Install with Werk on macOS
+
+Copy this into a Werk chat:
+
+```text
+Show me the mods in https://github.com/stephan1994w/werk-mods using mods.json. Let me choose which to install. Use INSTALL.md as a reference, check requirements and explain permissions before asking me to approve. Back up existing versions, install only my choices and verify each one.
+```
+
+**Just want Pocketwerk?**
+
+```text
+Help me install Pocketwerk from https://github.com/stephan1994w/werk-mods. Review the code, requirements and permissions with me before installing. Use INSTALL.md as a reference, back up any existing copy, verify the mod and walk me through connecting my phone.
+```
+
+Werk needs access to the repository and permission to write to your Mac’s mods folder. If it can’t fetch the repo, [download the ZIP](https://github.com/stephan1994w/werk-mods/archive/refs/heads/main.zip), unzip it and give Werk the folder. You can also [install manually](#manual-install-on-macos). Only install code you trust. Mods can run code on your Mac.
+
+## Available mods
 
 | Mod | What it adds | Requires |
 | --- | --- | --- |
@@ -9,7 +27,15 @@ These mods add panels and shortcuts to n8n Werk. Install them individually. Each
 | [Subscription Usage](#subscription-usage) | Claude and ChatGPT usage limits and reset times | CodexBar CLI |
 | [Thread Groups](#thread-groups) | Custom groups and sidebar badges for each project | No extra tools |
 
-## Install on macOS
+## Check for updates
+
+```text
+Compare my installed mods with https://github.com/stephan1994w/werk-mods using INSTALL.md as a reference. Show changes, new permissions and any local edits. Don’t change anything until I choose updates. Back up each approved mod and verify it after updating.
+```
+
+[Change history](./CHANGELOG.md) | [Install and recovery guide](./INSTALL.md)
+
+## Manual install on macOS
 
 1. Download and unzip [the latest source](https://github.com/stephan1994w/werk-mods/archive/refs/heads/main.zip), or clone this repository.
 2. Pick a mod from the table above and check its requirements below.
@@ -51,10 +77,7 @@ Pocketwerk lets you use Werk from your phone’s browser while your Mac runs the
 
 ### 1. Install Pocketwerk on your Mac
 
-1. [Download the ZIP](https://github.com/stephan1994w/werk-mods/archive/refs/heads/main.zip) and unzip it. Quit Werk.
-2. In Finder, press **⌘⇧G** and paste `~/Library/Application Support/n8n Werk/mods/`. Create the `mods` folder if it doesn’t exist.
-3. Copy the entire [`pocketwerk` folder](./pocketwerk/) into `mods`. Check that `pocketwerk/mod.json` is directly inside it.
-4. Reopen Werk, review the permissions and enable Pocketwerk for the workspaces you want to access. Leave the optional **EE Hub** setting blank for a new install. Open **Pocketwerk** in the sidebar. Phone access is still off.
+Use the [Pocketwerk prompt](#install-with-werk-on-macos) or [copy the folder manually](#manual-install-on-macos). Leave the optional **EE Hub** setting blank for a new install. Open **Pocketwerk** in the sidebar. Phone access is still off.
 
 ### 2. Connect your Mac and phone
 

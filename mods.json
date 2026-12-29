@@ -1,0 +1,61 @@
+{
+  "platform": "macOS",
+  "versionType": "git-tree",
+  "mods": [
+    {
+      "id": "git-graph",
+      "name": "Git Graph",
+      "description": "GitKraken-style commit graph of all branches, merges and remotes for the current repo, in the sidebar.",
+      "requires": "Git; GitHub CLI optional for avatars",
+      "permissions": [
+        "ui.slots",
+        "workspace.read",
+        "threads.events",
+        "network"
+      ],
+      "version": "ef6aa6d607a93bef5539f219663c54f99125ab11"
+    },
+    {
+      "id": "pocketwerk",
+      "name": "Pocketwerk",
+      "description": "Private phone access to Werk on macOS via your Tailscale or WireGuard connection.",
+      "requires": "Tailscale or WireGuard; Android installation requires Tailscale HTTPS",
+      "permissions": [
+        "ui.slots",
+        "workspace.read",
+        "threads.events",
+        "network",
+        "threads.deliver",
+        "threads.create",
+        "threads.approvals",
+        "threads.attachments",
+        "bots.read",
+        "threads.draft"
+      ],
+      "version": "b76a26612c544da76240aa83a4d83422190f2b73"
+    },
+    {
+      "id": "subscription-usage",
+      "name": "Subscription Usage",
+      "description": "Claude and ChatGPT subscription limits via local CodexBar. Refreshes every 10 minutes.",
+      "requires": "CodexBar CLI at /opt/homebrew/bin/codexbar",
+      "permissions": [
+        "ui.slots",
+        "network"
+      ],
+      "version": "854a6696e88dec5c21a08837419cfb32c72e05da"
+    },
+    {
+      "id": "thread-groups",
+      "name": "Thread Groups",
+      "description": "Group, reorder and organise threads within a project. Layout is saved per project.",
+      "requires": "None",
+      "permissions": [
+        "ui.slots",
+        "workspace.read",
+        "threads.events"
+      ],
+      "version": "09a58738da200e632c3531f9b9ab8954466d9145"
+    }
+  ]
+}
