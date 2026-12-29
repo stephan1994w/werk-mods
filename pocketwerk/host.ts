@@ -178,9 +178,12 @@ function startPhone(ctx,handle){
     listener.on('error',()=>{if(phoneServer===listener){close();ctx.log.warn('Private listener unavailable')}});
     listener.listen(43871,config.mac);
   }
-  function change(c){reset();close();ctx.storage.set('connection',c);setConfig(c);watch()}
+  function change(c){reset();ctx.storage.set('phoneOff',false);close();ctx.storage.set('connection',c);setConfig(c);watch()}
   disablePhone=()=>change(null);
-  ctx.rpc.handle('disable',()=>{disablePhone();return {ok:true}});
+  ctx.rpc.handle('disable',async()=>{
+    if(!await ctx.ui.confirm({title:'Disable Pocketwerk?',message:'Unpair all browsers and stop phone access. Your VPN stays on.',confirmLabel:'Disable and unpair',destructive:true}))return false;
+    disablePhone();return true;
+  });
   ctx.rpc.handle('configure',async input=>{
     if(!valid(input)||!addresses(input.mode).includes(input.mac))throw Error('Connect your VPN and check both private addresses.');
     const {mode,mac,peer,full}=input;
@@ -453,7 +456,7 @@ function pending(ctx,id){
 }
 function mobileSnapshot(ctx){
   const data=snapshot(ctx);
-  data.mobile=true;data.lease=leaseInfo?.();
+  data.mobile=true;if(config?.mode==='WireGuard')data.lease=leaseInfo?.();
   data.bots=ctx.bots.all().filter(b=>b.threadId).map(b=>({id:b.threadId,title:b.name,bot:true,running:ctx.threads.running(b.threadId),phase:phaseOf(ctx.threads.events(b.threadId)??[],ctx.threads.running(b.threadId))}));
   return data;
 }
@@ -479,7 +482,7 @@ async function act(ctx,input,session,data,send,after){
       after(disablePhone);return send(200);
     }
     if(input.kind==='refresh'){
-      if(!refreshLease||Date.now()-(session.lastRefresh||0)<60000)return send(409);
+      if(config?.mode!=='WireGuard'||!refreshLease||Date.now()-(session.lastRefresh||0)<60000)return send(409);
       session.lastRefresh=Date.now();await refreshLease();return send(200,leaseInfo());
     }
     if(input.kind==='decision'||input.kind==='answer'){
@@ -598,7 +601,7 @@ export default {
     const files=new Map([...assets.keys()].map(path=>[path,path.endsWith('.png')?Buffer.from(readFileSync(new URL('.'+path.replace('.png','.b64'),import.meta.url),'utf8'),'base64'):readFileSync(new URL('.'+(path==='/'?'/index.html':path),import.meta.url))]));
     ctx.ui.registerPanel({id:'control',title:'Pocketwerk',icon:'smartphone',when:'always',surfaces:['thread','bot'],htmlFile:'panel.html'});
     ctx.rpc.handle('control',()=>{
-      prune();return {config,phone:phoneServer?.listening?phoneOrigin:'',spaces:spacesFor(ctx),
+      prune();return {config,queueConnected,history:ctx.storage.get('history')!==false,lease:config?.mode==='WireGuard'?leaseInfo?.():undefined,phone:phoneServer?.listening?phoneOrigin:'',spaces:spacesFor(ctx),
         addresses:{Tailscale:addresses('Tailscale'),WireGuard:addresses('WireGuard')},
         devices:[...devices.values()].map(({id,name,last})=>({id,name,last})),expires:pairing?.until||0};
     });
@@ -701,7 +704,7 @@ export default {
       }catch{send(400)}
     };
     startPhone(ctx,handle);
-    homeRouter=ctx.secrets?.get('EE_HOME_GATEWAY');
+    homeRouter=ctx.secrets?.get('EE_HOME_GATEWAY')||ctx.storage.get('legacyGateway');
     if(typeof homeRouter==='string'&&/^(?:[a-f0-9]{1,2}:){5}[a-f0-9]{1,2}$/.test(homeRouter))stopRenewal=startRenewal(ctx);
   },
   onStop(){stopRenewal?.();stopSetup?.();stopQueues?.();for(const v of viewers)v.stop();stopPhone?.();pairing=undefined;devices.clear();}
