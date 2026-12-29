@@ -59,6 +59,31 @@ function installControls(){
  const slot=settings.querySelector('#androidInstall');
  if(!slot)return;
  slot.replaceChildren();
+ if(location.protocol==='http:'&&data?.canUpgrade){
+  const hint=document.createElement('p'),action=document.createElement('button');
+  slot.className='card';action.className='primary';action.textContent='Set up Android installation';
+  hint.textContent='Switch this phone to HTTPS over Tailscale. No Mac or QR scan needed.';
+  slot.append(hint,action);
+  let dns;
+  action.onclick=async()=>{
+   action.disabled=true;
+   try{
+    if(!dns){
+     const result=await api('upgradeName');dns=result.dns;
+     hint.textContent='Use '+dns+'? Certificate records list this name publicly. Your chats stay private. The old address works until this phone confirms HTTPS.';
+     action.textContent='Switch to HTTPS';action.disabled=false;return;
+    }
+    action.textContent='Preparing secure connection…';
+    const {link}=await api('upgrade',{dns});
+    if(!link.startsWith('https://'+dns+':43873/#upgrade='))throw Error();
+    if(slot.isConnected&&settings.open)location.assign(link);
+   }catch{
+    hint.textContent='Could not prepare HTTPS. Your current connection still works. Check Tailscale and try again.';
+    dns=null;action.disabled=false;action.textContent='Try again';
+   }
+  };
+  return;
+ }
  if(location.protocol!=='https:'||!location.hostname.endsWith('.ts.net')||!/Android/i.test(navigator.userAgent)||matchMedia('(display-mode: standalone)').matches)return;
  const hint=document.createElement('p');
  hint.textContent='In Chrome, choose Add to Home screen, then Install. Keep Tailscale connected to use Pocketwerk.';
@@ -76,7 +101,7 @@ if(location.protocol==='https:'&&location.hostname.endsWith('.ts.net')){
  addEventListener('appinstalled',()=>{installPrompt=null;settings.querySelector('#androidInstall')?.replaceChildren()});
 }
 function openSettings(){
- settings.innerHTML='<section><div class="flex"><h2 id="settingsTitle">Settings</h2><button data-key="closeSettings" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+connection()+'<div id="androidInstall"></div></section>';
+ settings.innerHTML='<section><div class="flex"><h2 id="settingsTitle">Settings</h2><button data-key="closeSettings" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+'<div id="androidInstall"></div>'+connection()+'</section>';
  installControls();
  if(!settings.open)settings.showModal();
 }
@@ -108,11 +133,11 @@ veil.querySelector('button').onclick=reconnect;
 window.addEventListener('offline',()=>{if(data)pause()});
 window.addEventListener('online',reconnect);
 async function api(route,body={}){
- const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),route==='act'||route==='page'?30000:9000);
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),route==='upgrade'?70000:route==='act'||route==='page'?30000:9000);
  try{
   const response=await fetch('/trusted/'+route,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
   if(!response.ok)throw Error(String(response.status));return await response.json();
- }catch(e){if(e instanceof TypeError||e.name==='AbortError'){if(route!=='pair'&&route!=='logout')pause();throw Error('offline')}throw e}
+ }catch(e){if(e instanceof TypeError||e.name==='AbortError'){if(!['pair','logout','upgrade','upgradeName','exchange','confirmUpgrade'].includes(route))pause();throw Error('offline')}throw e}
  finally{clearTimeout(timer)}
 }
 function lock(reason=''){
@@ -313,8 +338,24 @@ document.onclick=async e=>{
  }
  scrollTo(0,selected&&!requests.length?document.body.scrollHeight:0);
 };
+async function finishUpgrade(code){
+ history.replaceState(null,'','/');
+ main.textContent='Checking your secure connection…';
+ try{
+  await api('exchange',{code});
+  await api('confirmUpgrade');
+ }catch{
+  // A lost response does not mean the server failed to confirm the cookie.
+  try{await api('snapshot')}catch{
+   main.innerHTML='<h1>Setup paused</h1><p>Go back to your original Pocketwerk tab and try again in Settings. If the original address no longer connects, reload this secure page.</p><button class="primary">Go back</button>';
+   main.querySelector('button').onclick=()=>history.back();return;
+  }
+ }
+ history.replaceState(null,'','/#/settings');readRoute();await refresh();
+}
+const move=location.protocol==='https:'&&location.hash.match(/^#upgrade=([0-9a-f]{64})$/);
 const qr=location.hash.match(/^#pair=([0-9a-f]{48})$/);
-window.addEventListener('DOMContentLoaded',()=>{if(qr){history.replaceState(null,'','/');api('pair',{code:qr[1]}).then(refresh).catch(async()=>{await refresh();if(!data)lock('Could not pair. Check your VPN and scan a fresh QR.')})}else{readRoute();refresh()}});
+window.addEventListener('DOMContentLoaded',()=>{if(move)return finishUpgrade(move[1]);if(qr){history.replaceState(null,'','/');api('pair',{code:qr[1]}).then(refresh).catch(async()=>{await refresh();if(!data)lock('Could not pair. Check your VPN and scan a fresh QR.')})}else{readRoute();refresh()}});
 function poll(){if(paused||checking||document.hidden)return;if(data&&!busy&&!chatId&&($('#send')||settings.open||query)){api('snapshot').catch(handleSyncError);return}if((!chatId||!data?.mobile)&&!busy&&data&&!document.hidden&&tab!=='New'&&!$('input:focus,textarea:focus')&&!$('textarea')?.value&&!$('input[type=file]')?.value)refresh(true)}
 setInterval(poll,7000);
 document.addEventListener('visibilitychange',poll);

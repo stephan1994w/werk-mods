@@ -182,12 +182,19 @@ function addresses(mode){
   return Object.entries(networkInterfaces()).filter(([name])=>/^utun\d+$/.test(name)).flatMap(([,ips])=>(ips||[]).map(x=>x.address).filter(ip=>validIP(mode,ip)));
 }
 function valid(c){return c&&validIP(c.mode,c.mac)&&validIP(c.mode,c.peer)&&c.mac!==c.peer&&typeof c.full==='boolean'}
-function setConfig(c){config=valid(c)&&(!c.dns||(c.mode==='Tailscale'&&validName(c.dns)))?c:null;phoneHost=config?(config.dns||config.mac)+':43871':'';phoneOrigin=config?(config.dns?'https://':'http://')+phoneHost:''}
+const upgradePort=43873;
+let upgrade,preparingUpgrade=false;
+function cancelUpgrade(){
+  if(!upgrade)return;
+  const {listener,timer}=upgrade;upgrade=undefined;clearTimeout(timer);
+  listener.close();listener.closeAllConnections();
+}
+function setConfig(c){config=valid(c)&&(!c.dns||(c.mode==='Tailscale'&&validName(c.dns)))?c:null;phoneHost=config?(config.dns||config.mac)+':'+(config.dns&&config.upgraded?upgradePort:43871):'';phoneOrigin=config?(config.dns?'https://':'http://')+phoneHost:''}
 function allowed(socket){return config&&socket.localAddress===config.mac&&socket.remoteAddress===config.peer}
 function startPhone(ctx,handle){
   let stopped=false,loading=false,nextCheck=0;
   function close(){
-    nextCheck=0;const old=phoneServer;phoneServer=undefined;pairing=undefined;
+    cancelUpgrade();nextCheck=0;const old=phoneServer;phoneServer=undefined;pairing=undefined;
     old?.close();old?.closeAllConnections();
   }
   async function watch(prepared){
@@ -212,7 +219,7 @@ function startPhone(ctx,handle){
     if(config.dns)listener.prependListener('connection',socket=>{if(listener!==phoneServer||!allowed(socket))socket.destroy()});
     listener.requestTimeout=20000;
     listener.on('error',()=>{if(phoneServer===listener){close();ctx.log.warn('Private listener unavailable')}});
-    listener.listen(43871,config.mac);
+    listener.listen(config.dns&&config.upgraded?upgradePort:43871,config.mac);
   }
   function change(c,prepared){reset();ctx.storage.set('phoneOff',false);close();ctx.storage.set('connection',c);setConfig(c);watch(prepared)}
   disablePhone=()=>change(null);
@@ -618,9 +625,9 @@ function forgetPhones(){
   for(const [key,d] of devices)if(d.origin===phoneOrigin)devices.delete(key);
   saveTrusted();
 }
-function reset(){pairing=undefined;devices.clear();saveTrusted();for(const v of viewers)v.stop()}
-function rememberCookie(res,value,seconds){
-  res.setHeader('Set-Cookie','pw-trust='+value+'; HttpOnly; SameSite=Strict; Path=/trusted/; Max-Age='+seconds+(config?.dns?'; Secure':''));
+function reset(){cancelUpgrade();pairing=undefined;devices.clear();saveTrusted();for(const v of viewers)v.stop()}
+function rememberCookie(res,value,seconds,secure=!!config?.dns){
+  res.setHeader('Set-Cookie','pw-trust='+value+'; HttpOnly; SameSite=Strict; Path=/trusted/; Max-Age='+seconds+(secure?'; Secure':''));
 }
 function prune(){
   let expired=false;
@@ -706,6 +713,28 @@ export default {
     });
     ctx.ui.registerCommand({id:'revoke',title:'Disconnect Pocketwerk',icon:'unlink',run:()=>{reset();ctx.ui.notify({title:'Pocketwerk disconnected'})}});
     ctx.workspace.onEnabledChange(()=>{pairing=undefined;refreshSpaces?.();prune()});
+    // Stage TLS alongside HTTP. Only a successful secure cookie round trip can retire HTTP.
+    const canMove=session=>config?.mode==='Tailscale'&&!config.dns&&devices.size===1&&devices.get(session.token)===session&&session.until>Date.now();
+    async function prepareUpgrade(session,source,dns,send){
+      if(!canMove(session)||preparingUpgrade||!validName(dns))return send(409);
+      preparingUpgrade=true;
+      try{
+        const current=config,options=await tlsFor(current.mac,dns);
+        if(source!==phoneServer||!canMove(session)||config!==current)return send(409);
+        cancelUpgrade();
+        const host=dns+':'+upgradePort,code=randomBytes(32).toString('hex');
+        const listener=createSecureServer(options,(req,res)=>handle(req,res,listener));
+        const pending=upgrade={listener,source,session,host,dns,proof:fingerprint(code),until:Date.now()+120000,timer:setTimeout(cancelUpgrade,120000)};
+        listener.requestTimeout=15000;
+        listener.prependListener('connection',socket=>{if((listener!==phoneServer&&listener!==upgrade?.listener)||!allowed(socket))socket.destroy()});
+        listener.on('error',()=>{if(upgrade===pending)cancelUpgrade();else if(phoneServer===listener){listener.close();phoneServer=undefined}});
+        await new Promise((resolve,reject)=>{
+          listener.once('error',reject);listener.once('close',reject);listener.listen(upgradePort,current.mac,resolve);
+        });
+        if(upgrade!==pending||source!==phoneServer||!canMove(session))return send(409);
+        return send(200,{link:'https://'+host+'/#upgrade='+code});
+      }catch{return send(503)}finally{preparingUpgrade=false}
+    }
     const handle=async(req,res,listener)=>{
       res.setHeader('Cache-Control','no-store');
       res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; frame-src 'self' https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
@@ -714,8 +743,10 @@ export default {
       function send(status,data={}){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
       try{
         const host=req.headers.host;
-        if(!allowed(req.socket)||host!==phoneHost)return send(403);
-        const origin=phoneOrigin;
+        const pending=listener===upgrade?.listener?upgrade:null;
+        if(!allowed(req.socket)||host!==(pending?pending.host:phoneHost))return send(403);
+        const origin=pending?'https://'+pending.host:phoneOrigin;
+        if(pending&&(!canMove(pending.session)||pending.until<Date.now()||pending.source!==phoneServer))return send(403);
         if(req.method==='GET'&&(req.url==='/preview-frame.html'||/^[/]preview-frame[/][a-zA-Z0-9%_.-]+[.]html?$/.test(req.url))){
           res.setHeader('Content-Security-Policy',"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data: blob:; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'");
           res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(files.get('/preview-frame.html'));
@@ -733,8 +764,28 @@ export default {
         let body='';req.setEncoding('utf8');
         for await(const chunk of req){body+=chunk;if(body.length>limit)return send(413)}
         const input=JSON.parse(body);
-        if(listener!==phoneServer||!allowed(req.socket))return send(403);
+        if(!allowed(req.socket))return send(403);
         prune();
+        if(pending){
+          if(pending!==upgrade||pending.source!==phoneServer||!canMove(pending.session)||pending.until<Date.now())return send(403);
+          if(req.url==='/exchange'&&pending.proof&&typeof input.code==='string'&&fingerprint(input.code)===pending.proof){
+            pending.proof=null;
+            const secret=randomBytes(32).toString('hex');pending.digest=fingerprint(secret);
+            rememberCookie(res,secret,trustSeconds,true);return send(200);
+          }
+          if(req.url!=='/confirmUpgrade'||!key||key!==pending.digest||pending.session.busy)return send(403);
+          const next={...config,dns:pending.dns,upgraded:true},session=pending.session;
+          ctx.storage.set('connection',next);
+          clearTimeout(pending.timer);upgrade=undefined;pairing=undefined;
+          setConfig(next);phoneServer=listener;
+          devices.delete(session.token);session.token=key;session.origin=origin;
+          session.last=Date.now();session.until=session.last+trustSeconds*1000;
+          devices.set(key,session);saveTrusted();
+          for(const v of viewers)v.stop();
+          pending.source.close();pending.source.closeAllConnections();
+          return send(200);
+        }
+        if(listener!==phoneServer)return send(403);
         if(req.url==='/pair'){ 
           if(!pairing||(pairing.origin&&pairing.origin!==origin)||Date.now()>pairing.until||pairing.tries--<=0||input.code!==pairing.code)return send(401);
           pairing=undefined;
@@ -752,6 +803,8 @@ export default {
         }
         const session=devices.get(key);
         if(!session||session.origin!==origin||session.until<Date.now())return send(401);
+        if(req.url==='/upgradeName'&&canMove(session))return send(200,{dns:await tlsFor(config.mac)});
+        if(req.url==='/upgrade')return await prepareUpgrade(session,listener,input.dns,send);
         if(req.url==='/logout'){
           devices.delete(session.token);
           for(const viewer of viewers)if(viewer.session===session)viewer.stop();
@@ -771,7 +824,7 @@ export default {
           if(req.url==='/stream')return liveChat(ctx,input.id,session,res);
           return send(200,conversation(ctx,input.id));
         }
-        if(req.url==='/snapshot')return send(200,data);
+        if(req.url==='/snapshot')return send(200,{...data,canUpgrade:canMove(session)});
         if(req.url==='/thread'&&data.threads.some(t=>t.id===input.id))return send(200,ctx.storage.get('history')===false?[{role:'Pocketwerk',text:'Message access is off on the Mac.'}]:historyFor(ctx,input.id));
         send(404);
       }catch{send(400)}

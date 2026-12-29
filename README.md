@@ -84,14 +84,16 @@ Pocketwerk lets you use Werk from your phone’s browser while your Mac runs the
 2. Scan the QR with your phone’s **regular camera** and open the link in your usual browser. Don’t use the WireGuard scanner here. If scanning fails, choose **Use a code instead** and follow the prompts.
 3. Open a familiar thread on your phone and check that you can see its latest messages. Bookmark the page once paired. Next time, connect the VPN and open the bookmark in the same browser.
 
-**Keep the connection private.** Browser mode uses HTTP inside your encrypted VPN. Installation mode adds HTTPS. Only open it with that VPN connected. Never forward TCP port 43871 or expose Pocketwerk through a public proxy. Pair only a browser you trust.
+**Keep the connection private.** Browser mode uses HTTP inside your encrypted VPN. Installation mode adds HTTPS. Only open it with that VPN connected. Never forward TCP ports 43871 or 43873 or expose Pocketwerk through a public proxy. Pair only a browser you trust.
 
 ### Install on Android (Tailscale only)
 
 WireGuard supports browser access, not this installation flow. Keep Tailscale connected and Werk running. The app doesn’t store chats for offline use.
 
+**Already paired on Android?** With one trusted browser and Tailscale HTTPS certificates enabled, open Pocketwerk **Settings → Set up Android installation**. Review the public hostname, then tap **Switch to HTTPS**. Stay in the same Chrome tab. A single-use link expires after two minutes. The old address stays active until the new page verifies its secure cookie. If the new page won't load, go back and retry. After confirmation, bookmark the new address and use Chrome’s **Add to Home screen → Install**. No QR scan is needed. This flow uses private TCP 43873; allow it only inside Tailscale, never on your router.
+
 1. Check your Mac’s Tailscale name first. Enable MagicDNS and HTTPS certificates in [Tailscale DNS](https://login.tailscale.com/admin/dns). Certificate records publicly list the hostname, not your chats. No Serve, Funnel or public port is needed.
-2. In the Mac sidebar choose **Enable Android installation**, or select **Android installation (HTTPS)** during Tailscale setup. Confirm the hostname and permissions. Changing the address revokes old pairings.
+2. In the Mac sidebar choose **Enable Android installation**, or select **Android installation (HTTPS)** during Tailscale setup. Confirm the hostname and permissions. Switching from the Mac sidebar revokes old pairings.
 3. Scan the new QR with your phone camera and open the HTTPS link in Android Chrome. In Pocketwerk Settings choose **Install Pocketwerk** when offered, or use Chrome’s **Add to Home screen → Install**. A shortcut alone isn’t a standalone installation.
 
 Pocketwerk checks the certificate daily while connected and requests renewal with less than 14 days remaining. If HTTPS fails, check Tailscale DNS and the Mac name. A renamed Mac needs a new setup. Pocketwerk never falls back to HTTP automatically.
