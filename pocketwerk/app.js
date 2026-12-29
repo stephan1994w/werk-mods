@@ -189,12 +189,22 @@ document.addEventListener('submit',e=>{
    }else await refresh();
  },form);
 });
+function horizon(running){
+ const waiting=requestsFor().length;
+ const hills='<svg class="hills" aria-hidden="true" viewBox="0 0 360 104" preserveAspectRatio="none">'+
+  '<path class="far" d="M0 94 Q74 78 128 87 C202 95 227 45 281 60 S326 36 360 41V104H0Z"/>'+
+  '<path class="near" d="M0 101 Q103 83 159 94 C222 105 247 63 289 73 S332 58 360 60V104H0Z"/>'+
+  '<path class="front" d="M0 104 Q59 93 130 100 C259 115 283 60 360 86V104Z"/>'+
+  '<path class="glint" d="M223 26h8m-4-4v8m100-13h5m-2.5-2.5v5M247 45h4m-2-2v4"/></svg>';
+ return '<div class="horizon">'+button('<b>'+(running.length?running.length+' <span class="typeAccent">running</span>':'All <span class="typeAccent">quiet</span>')+'</b>'+(running.length?gear:moon)+hills,'Running','pulseHead')+
+ (waiting?button(waiting+' decision'+(waiting===1?'':'s')+' needed ›',data.mobile?'Review':'Running','decide'):'')+'</div>';
+}
 function dashboard(running){
  const bots=[...(data.bots||[])].sort((a,b)=>Number(b.phase==='review')-Number(a.phase==='review')||Number(b.running)-Number(a.running));
  const tiles=data.spaces.slice(0,3).map((w,i)=>button(spaceIcon(i)+'<b>'+esc(w.name)+'</b><small>'+spaceStatus(data.threads.filter(t=>t.workspaceId===w.id))+'</small>','project:'+i,'tile')).join('');
  const rows=[...running.filter(t=>!t.bot),...data.threads.filter(t=>!t.running)];
  const section=(name,key,n)=>'<h2>'+name+(key==='Bots'&&n===1?'':button('All '+n+' ›',key))+'</h2>';
- main.innerHTML='<div class="glance">'+button((running.length?gear:moon)+'<b>'+(running.length?running.length+' <span class="typeAccent">running</span>':'All <span class="typeAccent">quiet</span>')+'</b><span>›</span>','Running','pulseHead')+
+ main.innerHTML='<div class="glance">'+horizon(running)+
  (rows.length?section('Threads','Threads',rows.length)+'<section class="workspace quickList">'+rows.slice(0,18).map(task).join('')+'</section>':'')+
  (bots.length?section('Bots','Bots',bots.length)+'<section class="workspace quickBots">'+bots.slice(0,2).map(task).join('')+'</section>':'')+
  (tiles?section('Workspaces','Threads',data.spaces.length)+'<div class="tiles">'+tiles+'</div>':'')+'</div>';
@@ -223,7 +233,7 @@ function draw(chat={}){
  if(selected){const t=item(selected);if(t){enterChat(t,chat);return}selected=''}
  if(tab==='Bots'||tab==='Review'){
   const rows=tab==='Bots'?data.bots:requestsFor();
-  main.innerHTML='<h1>'+tab+'</h1>'+(rows.map(task).join('')||'<p>'+(tab==='Bots'?'No bots in Werk.':'Nothing waiting for a decision.')+'</p>');return
+  main.innerHTML='<h1>'+(tab==='Review'?'Decisions':tab)+'</h1>'+(rows.map(task).join('')||'<p>'+(tab==='Bots'?'No bots in Werk.':'Nothing waiting for a decision.')+'</p>');return
  }
  if(tab==='Pocket'||tab==='Running'){
   const running=chats().filter(t=>t.running).sort((a,b)=>Number(b.phase==='review')-Number(a.phase==='review'));

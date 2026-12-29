@@ -376,3 +376,31 @@ body:has(.glance),main:has(.glance){padding-bottom:0}
 .glance.mini .tile b{margin:0}
 .glance.mini .pulseHead b{font-size:21px}
 @media(max-height:420px){.glance.mini .tiles,.glance.mini .pulseHead{display:none}.glance.mini .task{padding:4px 0}}
+
+/* Horizon */
+body:not(.chatting){--sky:#fff1dc;--dawn:#ffbb97;--hill:#ba5366;--glass:#ffffff83;--edge:#fff9;--land:#faf4ef;--glow:#ffd9bf;background:radial-gradient(ellipse 86% 42% at 92% 0%,var(--glow),transparent),var(--land);background-attachment:fixed}
+[data-color-mode=dark] body:not(.chatting){--sky:#302532;--dawn:#914a49;--hill:#260f26;--glass:#ffeded0a;--edge:#fff2;--land:#161519;--glow:#533137}
+.horizon{position:relative;isolation:isolate;overflow:hidden;border-radius:24px;background:radial-gradient(ellipse 64% 96% at 83% 76%,var(--dawn),transparent),var(--sky);box-shadow:inset 0 1px var(--edge),0 6px 18px -14px #43162d55}
+.glance .pulseHead{height:100px;padding:0 18px;align-items:center}
+.glance .pulseHead b{font-size:clamp(29px,9.4vw,42px);line-height:1;letter-spacing:-.055em}
+.horizon:has(.decide) b{transform:translateY(-14px)}
+.glance .pulseHead .plane{position:absolute;right:10%;top:0;width:21%;height:78%;z-index:-2}
+.hills{position:absolute;inset:0;width:100%;height:100%;z-index:-1;fill:var(--hill);stroke:var(--edge);stroke-width:.8}
+.far{fill-opacity:.25}.near{fill-opacity:.45}.front{fill-opacity:.68}.glint{stroke:var(--ink);opacity:.55;stroke-linecap:round}
+.decide{position:absolute;bottom:9px;left:8px;padding:10px;font:600 13px var(--sans);color:var(--ink);letter-spacing:-.01em}
+.decide:before{content:'';display:inline-block;vertical-align:1px;margin-right:7px;width:7px;height:7px;background:#ed982a;box-shadow:0 0 0 3px #eb942023;border-radius:50%}
+.glance h2{margin:12px 3px 5px;font-size:23px}
+.glance .workspace:has(.row),#groups .directory,.tile{border:0;background:var(--glass);box-shadow:inset 0 1px 0 var(--edge),inset 0 0 0 1px #8881,0 4px 12px -10px #22101c3d}
+.glance .task{padding:7px 0;gap:12px}
+.glance .task b{font:500 15px/1.35 var(--sans);letter-spacing:-.015em}
+.glance .task small{font-size:12px}
+.glance .task+.task:before{left:36px}
+.glance .task .meter{background:transparent;box-shadow:none}
+.glance .tile{position:relative;padding:10px 10px 9px;border-radius:4px 15px 15px 15px;margin-top:7px;background:color-mix(in srgb,var(--tab) 9%,var(--glass))}
+.tile:has(.f0){--tab:#bc89f2}.tile:has(.f1){--tab:#42b8b7}.tile:has(.f2){--tab:#9da0fa}
+.tile:before{content:'';position:absolute;left:0;top:-6px;width:44%;height:7px;background:var(--tab);border-radius:8px 14px 0 0}
+.tile .folder{display:none}.tile b{margin:0 0 3px}
+nav:not([hidden]){background:color-mix(in srgb,var(--land) 69%,transparent);border-color:var(--edge);backdrop-filter:blur(28px) saturate(160%);box-shadow:inset 0 1px 3px var(--edge),0 6px 24px #1909141c}
+nav button.active:not(.new){color:var(--pink)}
+.glance.mini .pulseHead{height:58px;padding:0 12px}.mini .horizon:has(.decide) b{transform:none}.mini .decide{left:auto;right:0;bottom:8px;font-size:11px}
+@media(prefers-reduced-motion:no-preference){.tile,.directory .group,.glance .task{transition:transform 140ms ease-out}.tile:active,.directory .group:active,.glance .task:active{transform:scale(.975)}}
