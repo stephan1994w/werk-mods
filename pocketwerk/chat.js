@@ -70,8 +70,8 @@ function answer(form,skip){
  perform(async()=>{
   const answers=skip?undefined:collect(form,req);
   await api('act',{kind:'answer',id:selected,requestId:req.requestId,detail:req.detail,answers,skip});
-  notice(skip?'Skipped':'Answer sent');await syncChat();
- });
+  await syncChat().catch(handleSyncError);
+ },form);
 }
 main.addEventListener('submit',e=>{if(e.target.matches('.question')){e.preventDefault();answer(e.target,false)}});
 main.addEventListener('input',e=>{
@@ -199,6 +199,17 @@ async function inspectQueuedFile(file){
   image.onerror=()=>{body.textContent='Image preview unavailable.'};image.src=objectURL;body.replaceChildren(image);
  }catch(e){body.textContent=e.message==='413'?'This file is too large to preview.':'Preview unavailable. The message may have left the queue.'}
 }
+function handleSyncError(e){
+ if(e.message==='401')lock('Session ended. Pair again.');
+ else if(e.message==='offline')pause();
+ else if(e.message==='404'){endChat();selected='';refresh()}
+ else inlineError($('#dock')||main,'Refresh to see the latest updates.');
+}
+function showQueued(text,name){
+ if($('#waiting')){$('#waiting').open=true;return}
+ paintQueue([{text,files:name?[{name}]:[]}]);
+ const tray=$('#waiting');tray.dataset.receipt=text;tray.setAttribute('aria-live','polite');
+}
 function paintQueue(items=[]){
  const dock=$('#dock');let tray=$('#waiting');
  if(!items.length){tray?.remove();return}
@@ -214,7 +225,11 @@ function paint(chat,first=false){
  if(!$('#log'))return;
  const log=$('#log'),follow=first||(following&&log.scrollTop>=lastBottom-56);following=follow;
  gallery=chat.gallery||[];const library=$('#pageLibrary');library.hidden=!gallery.length;library.dataset.page=gallery[0]?.key||'';library.textContent='Latest preview';
- paintQueue(chat.queued);
+ const receipt=$('#waiting')?.dataset.receipt;
+ if(chat.queued?.length||!receipt||chat.running===false||(chat.messages||[]).some(m=>m.role==='You'&&m.text===receipt)){
+  if(receipt)delete $('#waiting').dataset.receipt;
+  paintQueue(chat.queued);
+ }
  const from=chat.from??0;messages=messages.slice(0,from).concat(chat.messages||[]);
  const rows=$('#rows');
  // Keep raw message indices for stream patches. Only fold the visible rows.
@@ -264,6 +279,7 @@ async function syncChat(){
 async function startStream(){
  channel?.abort();if(!chatId||document.hidden||!data?.mobile)return;
  const controller=channel=new AbortController(),id=chatId;
+ let timeout;const arm=()=>{clearTimeout(timeout);timeout=setTimeout(()=>{if(channel===controller&&!controller.signal.aborted&&!document.hidden)pause()},19000)};arm();
  try{
   const res=await fetch('/trusted/stream',{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({id}),signal:controller.signal});
   if(channel!==controller)return;
@@ -273,11 +289,12 @@ async function startStream(){
   const reader=res.body.getReader(),decoder=new TextDecoder();let buf='';
   while(channel===controller){
    const {value,done}=await reader.read();if(done||channel!==controller)break;
-   const lines=(buf+decoder.decode(value,{stream:true})).split('\n');buf=lines.pop();
+   arm();const lines=(buf+decoder.decode(value,{stream:true})).split('\n');buf=lines.pop();
    for(const line of lines)if(line.trim())paint(JSON.parse(line));
   }
  }catch{}finally{
-  if(channel===controller&&!controller.signal.aborted){liveState='Reconnecting…';activeSince=null;clock();setTimeout(()=>{if(channel===controller)startStream()},1800)}
+  clearTimeout(timeout);
+  if(channel===controller&&!controller.signal.aborted&&!document.hidden)pause();
  }
 }
-document.addEventListener('visibilitychange',()=>{if(chatId)startStream()});
+document.addEventListener('visibilitychange',()=>{if(paused){if(!document.hidden)reconnect()}else if(chatId)startStream()});

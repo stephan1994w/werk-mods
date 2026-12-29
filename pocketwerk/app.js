@@ -46,11 +46,44 @@ window.addEventListener('popstate',()=>{
 });
 const button=(name,key,cls='')=>'<button data-key="'+key+'" class="'+cls+'">'+name+'</button>';
 function header(){ $('header').innerHTML='<span class="flex">'+svg(13)+'pocketwerk</span><small>'+(data?.mobile?'Private':data?'Read only':'')+'</small>'+toggle()+(data?button(svg(glyphs.length-1),'settings'):'') }
+let paused=false,retryTimer,checking=false;
+const veil=document.createElement('dialog');
+veil.id='connectionPause';veil.setAttribute('aria-labelledby','pauseTitle');
+veil.innerHTML=artwork.peek+'<h2 id="pauseTitle">Connection paused</h2><p role="status"></p><button type="button">Try again</button>';
+veil.oncancel=e=>e.preventDefault();document.body.append(veil);
+function resume(){paused=false;clearTimeout(retryTimer);if(veil.open)veil.close()}
+function pause(){
+ if(paused)return;
+ paused=true;channel?.abort();
+ veil.querySelector('p').textContent=navigator.onLine?'Can’t reach Werk. Check your VPN and make sure your Mac is awake.':'You’re offline. Pocketwerk will resume when you reconnect.';
+ veil.showModal();retryTimer=setTimeout(reconnect,2200);
+}
+async function reconnect(){
+ if(!paused||checking)return;
+ clearTimeout(retryTimer);checking=true;
+ const btn=veil.querySelector('button');btn.disabled=true;btn.textContent='Reconnecting…';
+ try{
+  await api('snapshot');
+  if(!paused)return;
+  if(chatId&&data?.mobile&&chatId===selected)await syncChat();
+  else if(!data||selected||!$('input:focus,textarea:focus')&&!$('#send')&&!query)await refresh();
+  if(paused)resume();
+ }catch(e){if(e.message==='401')lock('Session ended. Pair again.');else if(e.message==='404'){resume();endChat();selected='';await refresh()}}
+ finally{checking=false;btn.disabled=false;btn.textContent='Try again';if(paused)retryTimer=setTimeout(reconnect,4000)}
+}
+veil.querySelector('button').onclick=reconnect;
+window.addEventListener('offline',()=>{if(data)pause()});
+window.addEventListener('online',reconnect);
 async function api(route,body={}){
- const response=await fetch('/trusted/'+route,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(!response.ok)throw Error(String(response.status));return response.json();
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),route==='act'||route==='page'?30000:9000);
+ try{
+  const response=await fetch('/trusted/'+route,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
+  if(!response.ok)throw Error(String(response.status));return await response.json();
+ }catch(e){if(e instanceof TypeError||e.name==='AbortError'){if(route!=='pair'&&route!=='logout')pause();throw Error('offline')}throw e}
+ finally{clearTimeout(timer)}
 }
 function lock(reason=''){
+ resume();
  endChat();
  requests=[];data=null;messages=[];selected=query=project=build='';tab='Pocket';folded.clear();header();nav.hidden=true;nav.innerHTML='';
  main.innerHTML='<section class="hero"><h1>Pair with<br>your Mac.</h1>'+artwork.peek+'</section><p>'+'Turn on your VPN and scan the QR in the Pocketwerk sidebar, or choose Use a code.</p><form id="pair-form"><input required aria-label="Pairing code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8-digit code"><button class="primary">Pair device</button></form><p role="alert">'+reason+'</p>';
@@ -86,9 +119,20 @@ function fromFile(file){return new Promise((resolve,reject)=>{
  if(file.size>3145728||!file.size||!/[.](png|jpe?g|txt|md|pdf)$/i.test(file.name))return reject(Error('Choose a PNG, JPG, PDF, TXT or MD up to 3 MB.'));
  const reader=new FileReader();reader.onerror=()=>reject(Error('Cannot read this file.'));reader.onload=()=>resolve({name:file.name,bytes:reader.result.split(',')[1]});reader.readAsDataURL(file);
 })}
-async function perform(action){
- if(busy)return;busy=true;++seq;
- try{await action()}catch(e){if(e.message==='401')lock('Session ended. Pair again.');else alert(e.message.startsWith('Choose')?e.message:'Could not confirm that action. Check Werk before retrying.')}finally{busy=false}
+function inlineError(target,text){
+ if(!target?.isConnected)return;
+ const note=document.createElement('p');note.className='inlineError';note.role='alert';note.textContent=text;
+ if(target.id==='send')target.before(note);else target.append(note);
+}
+async function perform(action,target=$('#send')||main){
+ if(busy||paused)return;busy=true;++seq;
+ main.querySelectorAll('.inlineError').forEach(n=>n.remove());
+ const controls=Array.from(target.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)'));
+ controls.forEach(b=>b.disabled=true);target.setAttribute('aria-busy','true');
+ try{await action()}catch(e){
+  if(e.message==='401')lock('Session ended. Pair again.');
+  else inlineError(target,/^(Choose|Cannot read)/.test(e.message)?e.message:e.message==='409'?'This request has changed. Check the latest response.':e.message==='413'?'Choose a file up to 3 MB.':target.id==='send'?'Delivery unconfirmed. Check the chat before sending again.':'Could not confirm this action. Check Werk before retrying.');
+ }finally{busy=false;target.removeAttribute('aria-busy');controls.forEach(b=>b.disabled=false)}
 }
 document.addEventListener('submit',e=>{
  if(e.target.id!=='send')return;e.preventDefault();const form=e.target;
@@ -98,11 +142,13 @@ document.addEventListener('submit',e=>{
    const file=await fromFile(form.querySelector('input[type=file]').files[0]);
    const sent=await api('act',{kind:'message',id,workspaceId,text,file});
    if(!id){tab='Threads';project=''}selected=sent.id;saveRoute(!id);
-   if(chatId===sent.id){form.reset();form.querySelector('textarea').rows=1;$('#filename').textContent='';bottom();await syncChat()}else await refresh();
-   if(data)notice(sent.queued?'Queued':'Sent to Werk')
- });
+   if(chatId===sent.id){
+    form.reset();form.querySelector('textarea').rows=1;$('#filename').textContent='';bottom();
+    if(sent.queued)showQueued(text,file?.name);
+    await syncChat().catch(handleSyncError);
+   }else await refresh();
+ },form);
 });
-function notice(text){const n=document.createElement('div');n.className='notice';n.textContent=text;document.body.append(n);setTimeout(()=>n.remove(),3000)}
 function draw(chat={}){
  endChat();
  header();nav.hidden=false;
@@ -146,7 +192,7 @@ async function refresh(auto=false){const run=++seq;try{
  if(!next.mobile&&['New','Bots','Review'].includes(tab))tab='Pocket';
  if(build&&!chat.gallery?.some(p=>p.key===build))build='';
  saveRoute(true);messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(build)pageViewer(build);
- }catch(e){if(run===seq){if(e.message==='401'||!data)lock(e.message==='401'?'':'Cannot reach Werk. Check your VPN and reload.');else notice('Offline, retrying…')}}}
+ }catch(e){if(run===seq){if(e.message==='401')lock();else if(e.message==='offline'){if(checking)throw e;pause()}else if(e.message==='404'&&selected){selected='';build='';return refresh()}else inlineError(main,'Could not load this view. Refresh to try again.')}}}
 document.onclick=async e=>{
  if(e.target.closest('#theme')){root.dataset.colorMode=root.dataset.colorMode==='dark'?'light':'dark';if(chatId)$('.chatTop #theme').outerHTML=toggle();else header();return}
  const k=e.target.closest('[data-key]')?.dataset.key;if(!k||!data||busy)return;
@@ -154,7 +200,7 @@ document.onclick=async e=>{
  if(k.startsWith('approve:')||k.startsWith('deny:')){
    const [decision,i]=k.split(':'),req=requests[i];
    if(!req?.mobile||!confirm((decision==='approve'?'Approve once':'Decline')+' in '+item(selected).title+'?'))return;
-   return perform(async()=>{await api('act',{kind:'decision',decision,id:selected,requestId:req.requestId,detail:req.detail});await syncChat()});
+   return perform(async()=>{await api('act',{kind:'decision',decision,id:selected,requestId:req.requestId,detail:req.detail});await syncChat().catch(handleSyncError)},e.target.closest('.question')||main);
  }
  if(($('#send textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))return;
  if(k==='renew'||k==='disable'){
@@ -178,6 +224,6 @@ document.onclick=async e=>{
 };
 const qr=location.hash.match(/^#pair=([0-9a-f]{48})$/);
 window.addEventListener('DOMContentLoaded',()=>{if(qr){history.replaceState(null,'','/');api('pair',{code:qr[1]}).then(refresh).catch(async()=>{await refresh();if(!data)lock('Could not pair. Check your VPN and scan a fresh QR.')})}else{readRoute();refresh()}});
-function poll(){if((!chatId||!data?.mobile)&&!busy&&data&&!document.hidden&&!['settings','New'].includes(tab)&&!$('input:focus,textarea:focus')&&!$('textarea')?.value&&!$('input[type=file]')?.value)refresh(true)}
+function poll(){if(paused||checking||document.hidden)return;if(data&&!busy&&!chatId&&($('#send')||tab==='settings'||query)){api('snapshot').catch(handleSyncError);return}if((!chatId||!data?.mobile)&&!busy&&data&&!document.hidden&&!['settings','New'].includes(tab)&&!$('input:focus,textarea:focus')&&!$('textarea')?.value&&!$('input[type=file]')?.value)refresh(true)}
 setInterval(poll,7000);
 document.addEventListener('visibilitychange',poll);
