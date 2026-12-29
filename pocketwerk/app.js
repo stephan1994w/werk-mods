@@ -52,7 +52,9 @@ window.addEventListener('popstate',()=>{
  if(busy||(($('main textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))){
   tab=oldTab;selected=oldId;project=oldProject;build=oldBuild;saveRoute();return
  }
- endChat();query='';refresh();scrollTo(0,0);
+ query='';
+ if(selected)refresh();else showCachedDestination();
+ scrollTo(0,0);
 });
 const button=(name,key,cls='')=>'<button data-key="'+key+'" class="'+cls+'">'+name+'</button>';
 function header(){ $('header').innerHTML='<span class="flex">'+(tab==='Pocket'?'<span class="homeWord"><i><span class="markAnchor">'+homeMark+'</span>pocket</i><span>werk</span></span>':svg(13)+'pocketwerk')+'</span>'+(data&&!data.mobile?'<small>Read only</small>':'')+toggle()+(data&&!data.mobile?'<button data-key="settings" aria-haspopup="dialog" aria-label="Settings">'+svg(glyphs.length-1)+'</button>':'') }
@@ -277,6 +279,12 @@ function fitPocket(){
  if(page.getBoundingClientRect().bottom>limit)page.classList.add('mini');
 }
 window.addEventListener('resize',fitPocket);
+// Replace chat content and styling in the same frame, even on a slow VPN.
+function showCachedDestination(){
+ messages=[];requests=[];
+ draw();
+ if(tab!=='New')void refresh(true);else ++seq;
+}
 function draw(chat={}){
  endChat();
  header();nav.hidden=false;
@@ -342,7 +350,7 @@ document.onclick=async e=>{
    query='';project=k.startsWith('project:')?data.spaces[Number(k.slice(8))].id:'';
    tab=project?'Threads':k;
   }
-  saveRoute(k==='back');if(chatId){endChat();await refresh()}else draw()
+  saveRoute(k==='back');if(chatId)showCachedDestination();else draw()
  }
  scrollTo(0,selected&&!requests.length?document.body.scrollHeight:0);
 };
