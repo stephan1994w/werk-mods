@@ -41,7 +41,7 @@ function rich(text){
 function openLink(link){
  const url=webAddress(link.href);if(!url)return;
  const dialog=document.createElement('dialog');dialog.className='reader';
- dialog.innerHTML='<div><button aria-label="Close viewer">×</button><b>'+esc(new URL(url).hostname)+'</b><a target="_blank" rel="noreferrer noopener">Open in Chrome ↗</a></div><small>External site · If the page is blank, open in Chrome.</small>'+(url.startsWith('https:')?'<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="External website"></iframe>':'<p>HTTP links can only open in a separate tab.</p>');
+ dialog.innerHTML='<div><button aria-label="Close viewer">×</button><b>'+esc(new URL(url).hostname)+'</b><a target="_blank" rel="noreferrer noopener">Open in Chrome ↗</a></div><small>External site. If the page is blank, open in Chrome.</small>'+(url.startsWith('https:')?'<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="External website"></iframe>':'<p>HTTP links can only open in a separate tab.</p>');
  dialog.querySelector('a').href=url;dialog.querySelector('button').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
  document.body.append(dialog);dialog.showModal();const frame=dialog.querySelector('iframe');if(frame)frame.src=url;
 }
@@ -103,11 +103,11 @@ function werkCard(view){
     case 'Rows':case 'Stack':return nested();
     case 'Section':case 'Group':return '<small>'+esc(p.label)+'</small>'+nested();
     case 'Tabs':return children.map((k,i)=>'<details><summary>'+esc(p.tabs[i].label)+'</summary>'+band(k,depth+1)+'</details>').join('');
-    case 'Row':return line(p.title,p.value||p.tag?.label)+'<small>'+esc([p.sub,p.qualifier,p.valueSub].filter(Boolean).join(' · '))+'</small>'+nested()+act(p.button||'Open');
+    case 'Row':return line(p.title,p.value||p.tag?.label)+'<small>'+[p.sub,p.qualifier,p.valueSub].filter(Boolean).map(v=>esc(v)).join('<br>')+'</small>'+nested()+act(p.button||'Open');
     case 'Headline':return line(p.title,p.value)+esc(p.detail);
     case 'Text':return '<small>'+esc(p.label)+'</small>'+rich(p.text);
     case 'Stats':case 'Fields':return p.items.map(x=>line(x.label,x.value)).join('');
-    case 'Schedule':case 'Events':return p.items.map(x=>line(x.time||[x.start,x.end].filter(Boolean).join(' – '),x.title)+esc(x.detail)).join('');
+    case 'Schedule':case 'Events':return p.items.map(x=>line(x.time||[x.start,x.end].filter(Boolean).join(' to '),x.title)+esc(x.detail)).join('');
     case 'Progress':return line(p.label,p.value+' / '+(p.max||100))+'<progress max="'+Number(p.max||100)+'" value="'+Number(p.value)+'"></progress>'+esc(p.detail);
     case 'Steps':return p.steps.map((x,i)=>line(x,i<p.at?'✓':i===p.at?'Now':'')).join('');
     case 'Form':return p.fields.map(f=>'<label>'+esc(f.label)+'<textarea class="custom" data-field="'+attr(f.name)+'" placeholder="'+attr(f.placeholder)+'">'+esc(f.value)+'</textarea></label>').join('');
@@ -129,7 +129,7 @@ main.addEventListener('click',e=>{
 let gallery=[],following=true,lastBottom=0,layoutWatch,thumbWatch;
 function pageCard(p){
  const labels=p.files.map(f=>f.label).filter(l=>l&&l!==p.title);
- const detail=labels.slice(0,3).join(' · ')+(labels.length>3?' +'+(labels.length-3):'');
+ const detail=labels.slice(0,3).join(', ')+(labels.length>3?' +'+(labels.length-3):'');
  return '<section class="savedPage"><button data-page="'+esc(p.key)+'"><span><b>'+esc(p.title)+'</b>'+(detail?'<small style="color:var(--muted);overflow-wrap:anywhere">'+esc(detail)+'</small>':'')+'<small>Open preview ↗</small></span></button></section>';
 }
 function picture(png){const img=document.createElement('img');img.alt='';const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:'image/png'}));img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url;return img}
@@ -206,7 +206,7 @@ function paintQueue(items=[]){
  const key=JSON.stringify(items);if(tray.rendered===key)return;
  const files=items.flatMap(q=>q.files||[]),first=items[0];
  const chip=(file,preview=true)=>file.ref&&preview?'<button class="qfile" data-file="'+files.indexOf(file)+'">'+esc(file.name)+' ↗</button>':'<span class="qfile">'+esc(file.name)+'</span>';
- tray.innerHTML='<summary><b>Queued · '+items.length+'</b><span>'+(files.length?files.length+' attachment'+(files.length===1?'':'s'):'Waiting')+'</span><div>'+esc(first.text)+'</div>'+(first.files?.length?chip(first.files[0],false):'')+'</summary><div class="qscroll">'+items.map((q,i)=>'<article><small>'+(i===0?'Up next':'Then · '+(i+1))+'</small><div>'+esc(q.text)+'</div>'+(q.files||[]).map(file=>chip(file)).join('')+'</article>').join('')+'</div>';
+ tray.innerHTML='<summary><b>Queued <span class="countTag">'+items.length+'</span></b><span>'+(files.length?files.length+' attachment'+(files.length===1?'':'s'):'Waiting')+'</span><div>'+esc(first.text)+'</div>'+(first.files?.length?chip(first.files[0],false):'')+'</summary><div class="qscroll">'+items.map((q,i)=>'<article><small>'+(i===0?'Up next':'Message '+(i+1))+'</small><div>'+esc(q.text)+'</div>'+(q.files||[]).map(file=>chip(file)).join('')+'</article>').join('')+'</div>';
  tray.onclick=e=>{const button=e.target.closest('button[data-file]');if(button)inspectQueuedFile(files[Number(button.dataset.file)])};
  tray.rendered=key;
 }
@@ -247,7 +247,7 @@ function paint(chat,first=false){
  $('#empty').hidden=!!messages.length||!!running||!!requests.length;
  if(follow)bottom();else $('#jump').hidden=log.scrollHeight-log.scrollTop-log.clientHeight<40;
 }
-function clock(){if($('#live'))$('#live').textContent=liveState+(activeSince?' · '+Math.max(0,Math.floor((Date.now()-activeSince)/1000))+'s':'')}
+function clock(){if($('#live'))$('#live').textContent=liveState+(activeSince?' for '+Math.max(0,Math.floor((Date.now()-activeSince)/1000))+'s':'')}
 setInterval(clock,1000);
 function enterChat(t,chat){
  endChat();$('header').replaceChildren();chatId=t.id;document.body.classList.add('chatting');

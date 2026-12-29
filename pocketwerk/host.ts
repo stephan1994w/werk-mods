@@ -369,7 +369,7 @@ function conversation(ctx,id){
     }else if(e.type==='turn.finished'){
       reply=null;started=undefined;
       endSteps();
-      if(!['completed','success'].includes(e.status))messages.push({role:'status',text:e.status==='cancelled'?'Stopped':'Turn ended · '+short(e.status)});
+      if(!['completed','success'].includes(e.status))messages.push({role:'status',text:e.status==='cancelled'?'Stopped':'Turn ended: '+short(e.status)});
     }
 
   }

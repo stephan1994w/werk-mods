@@ -60,7 +60,7 @@ function task(t){
  const phase=t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',done:'M12 19l4 4 8-9',blocked:'M18 13v7m0 4v.1'}[phase];
  const ring='<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
  const date=new Date(t.updatedAt);
- return button(ring+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Done',blocked:'Failed'})[phase]+'</strong> · '+(t.bot?'Bot':['Pocket','Running'].includes(tab)?esc(data.spaces.find(w=>w.id===t.workspaceId)?.name):esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})))+'</small></span>›','t'+chats().indexOf(t),'row task '+phase+'Task');
+ return button(ring+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Done',blocked:'Failed'})[phase]+'</strong> '+(t.bot?'Bot':['Pocket','Running'].includes(tab)?esc(data.spaces.find(w=>w.id===t.workspaceId)?.name):esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})))+'</small></span>›','t'+chats().indexOf(t),'row task '+phase+'Task');
 }
 function groups(){return data.spaces.map((w,i)=>{
  if(project&&w.id!==project)return '';
@@ -74,12 +74,12 @@ const item=id=>chats().find(t=>t.id===id);
 const requestsFor=()=>chats().filter(t=>t.phase==='review');
 function composer(create=false){
  return '<form id="send" class="card">'+(create?'<label>Workspace<select required id="space"><option value="">Choose a workspace</option>'+data.spaces.map((w,i)=>'<option value="'+i+'">'+esc(w.name)+'</option>').join('')+'</select></label>':'')+
- '<textarea required aria-label="Message" maxlength="12000" rows="3" placeholder="'+(create?'What should Werk work on?':'Write a message…')+'"></textarea><label class="attach">Attach a file · up to 3 MB<input type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md"></label><button class="primary" type="submit">'+(create?'Start thread':'Send')+'</button></form>';
+ '<textarea required aria-label="Message" maxlength="12000" rows="3" placeholder="'+(create?'What should Werk work on?':'Write a message…')+'"></textarea><label class="attach">Attach a file (up to 3 MB)<input type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md"></label><button class="primary" type="submit">'+(create?'Start thread':'Send')+'</button></form>';
 }
 
 function connection(){
  const l=data.lease;
- return '<h1>Settings</h1><section class="card"><b>'+(data.mobile?'Full access':'Read only')+'</b><p>'+data.spaces.length+' workspaces · '+(data.mobile?'Trusted in this browser until revoked or inactive for 30 days.':'Read-only access. Trust expires after 30 inactive days.')+'</p>'+(l?'<p>EE forwarding: '+esc(l.state)+'<br>Automatic renewal '+(l.enabled?'on':'paused')+(l.expires?'<br>Expires '+esc(new Date(l.expires).toLocaleString()):'')+'</p>'+(l.enabled?button('Refresh Pocketwerk rule','renew','back'):'')+button('Disable phone access','disable','back'):'')+'</section>'+button('Disconnect this device','logout','primary');
+ return '<h1>Settings</h1><section class="card"><b>'+(data.mobile?'Full access':'Read only')+'</b><p>'+data.spaces.length+' workspaces</p><p>'+(data.mobile?'Trusted in this browser until revoked or inactive for 30 days.':'Read-only access. Trust expires after 30 inactive days.')+'</p>'+(l?'<p>EE forwarding: '+esc(l.state)+'<br>Automatic renewal '+(l.enabled?'on':'paused')+(l.expires?'<br>Expires '+esc(new Date(l.expires).toLocaleString()):'')+'</p>'+(l.enabled?button('Refresh Pocketwerk rule','renew','back'):'')+button('Disable phone access','disable','back'):'')+'</section>'+button('Disconnect this device','logout','primary');
 }
 function fromFile(file){return new Promise((resolve,reject)=>{
  if(!file)return resolve();
@@ -119,11 +119,11 @@ function draw(chat={}){
   const running=data.threads.filter(t=>t.running).sort((a,b)=>Number(b.phase==='review')-Number(a.phase==='review'));
   const list=rows=>rows.length?'<section class="workspace activityList">'+rows.map(task).join('')+'</section>':'';
   if(tab==='Running'){
-   main.innerHTML=button('‹ Pocket','Pocket','pocketBack')+'<h1>Running · '+running.length+'</h1>'+(list(running)||'<p>No threads running.</p>');return
+   main.innerHTML=button('‹ Pocket','Pocket','pocketBack')+'<h1>Running <span class="countTag">'+running.length+'</span></h1>'+(list(running)||'<p>No threads running.</p>');return
   }
   const projects=data.spaces.map((w,i)=>{
    const rows=data.threads.filter(t=>t.workspaceId===w.id),done=rows.filter(t=>t.phase==='done').length;
-   return button('<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow"><b>'+esc(w.name)+'</b><small>'+done+' done · '+(rows.length-done)+' open</small></span>›','project:'+i,'row projectStat');
+   return button('<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow"><b>'+esc(w.name)+'</b><small><span>'+done+' done</span> <span>'+(rows.length-done)+' open</span></small></span>›','project:'+i,'row projectStat');
   }).join('');
   const recent=data.threads.filter(t=>!t.running).slice(0,3);
   main.innerHTML=button((running.length?gear:moon)+'<span><b>'+(running.length?running.length+' running':'All quiet')+'</b><small>'+(running.length?'View running threads ›':'No threads running')+'</small></span>','Running','pulseHead')+list(running)+
@@ -145,7 +145,7 @@ async function refresh(auto=false){const run=++seq;try{
  if(!next.mobile&&['New','Bots','Review'].includes(tab))tab='Pocket';
  if(build&&!chat.gallery?.some(p=>p.key===build))build='';
  saveRoute(true);messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(build)pageViewer(build);
- }catch(e){if(run===seq){if(e.message==='401'||!data)lock(e.message==='401'?'':'Cannot reach Werk. Check your VPN and reload.');else notice('Offline · retrying')}}}
+ }catch(e){if(run===seq){if(e.message==='401'||!data)lock(e.message==='401'?'':'Cannot reach Werk. Check your VPN and reload.');else notice('Offline, retrying…')}}}
 document.onclick=async e=>{
  if(e.target.closest('#theme')){root.dataset.colorMode=root.dataset.colorMode==='dark'?'light':'dark';if(chatId)$('.chatTop #theme').outerHTML=toggle();else header();return}
  const k=e.target.closest('[data-key]')?.dataset.key;if(!k||!data||busy)return;
