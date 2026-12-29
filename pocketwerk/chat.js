@@ -264,10 +264,12 @@ function paint(chat,first=false){
 }
 function clock(){if($('#live'))$('#live').textContent=liveState+(activeSince?' for '+Math.max(0,Math.floor((Date.now()-activeSince)/1000))+'s':'')}
 setInterval(clock,1000);
+function chatBack(){return button('<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>','back','goBack')}
+function messageForm(bot=false){return '<form id="send"><label class="clip" aria-label="Attach"><input hidden type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md">+</label><textarea required rows="1" maxlength="12000" aria-label="Message" placeholder="Message '+(bot?'bot':'Werk')+'…"></textarea><button aria-label="Send" class="sendArrow">↑</button></form>'}
 function enterChat(t,chat){
  endChat();$('header').replaceChildren();chatId=t.id;document.body.classList.add('chatting');
  const space=t.bot?'Bot':data.spaces.find(w=>w.id===t.workspaceId)?.name;
- main.innerHTML='<div class="chatTop">'+button('<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>','back','goBack')+'<div><b>'+esc(t.title||'Untitled')+'</b><small>'+esc(space)+'</small><button id="pageLibrary" data-page="" hidden></button></div>'+toggle()+'</div><div id="log"><div id="rows"></div><p id="empty">No cached messages yet.</p><div id="decide"></div><div id="live" role="status"></div></div><div id="dock"><button id="jump" hidden aria-label="Jump to latest">↓</button><small id="filename"></small>'+(data.mobile?'<form id="send"><label class="clip" aria-label="Attach"><input hidden type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md">+</label><textarea required rows="1" maxlength="12000" aria-label="Message" placeholder="Message '+(t.bot?'bot':'Werk')+'…"></textarea><button aria-label="Send" class="sendArrow">↑</button></form>':'')+'</div>';
+ main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>'+esc(t.title||'Untitled')+'</b><small>'+esc(space)+'</small><button id="pageLibrary" data-page="" hidden></button></div>'+toggle()+'</div><div id="log"><div id="rows"></div><p id="empty">No cached messages yet.</p><div id="decide"></div><div id="live" role="status"></div></div><div id="dock"><button id="jump" hidden aria-label="Jump to latest">↓</button><small id="filename"></small>'+(data.mobile?messageForm(t.bot):'')+'</div>';
  $('.goBack').setAttribute('aria-label','Back');
  trackChat();
  paint(chat,true);if(data.mobile)startStream();

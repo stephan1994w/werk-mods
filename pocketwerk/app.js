@@ -11,6 +11,7 @@ const knot='M146 158C79 183 7 91 42 56S135 125 87 144S8 80 54 83S122 151 124 90S
 const tangled=drawing('<g fill="none" class="tangle"><path stroke-width="14" d="'+knot+'"/><path stroke="#dcfa83" stroke-width="8" d="'+knot+'"/><path stroke="currentColor" d="M23 46l-9-6M34 34l-5-12M46 30l3-9"/></g>');
 const moon=drawing('<g class="fold"><path d="M88 39A58 58 0 1 0 135 123Q56 128 88 39Z"/><path fill="none" d="M34 94q4 7 10 0m13 4q4 7 10 0m-22 9q4 4 8 1"/><path fill="#fff7cc" d="M114 44l4 15 14 4-14 4-4 14-4-14-14-4 14-4Z"/></g><path stroke="currentColor" fill="none" d="M84 95h8l-8 9h8m6-21h10l-10 11h10"/>');
 const artwork={peek:'<svg aria-hidden="true" viewBox="0 0 60 65"><g stroke="#282029" stroke-width="2" stroke-linejoin="round"><g class="pal" fill="#ddf78b"><path d="M10 39Q6 0 14 4L24 15Q30 13 36 15L46 3Q54 0 50 39Z"/><g class="eyes" fill="#282029" stroke="none"><ellipse cx="23" cy="23" rx="1.8" ry="3.6"/><ellipse cx="37" cy="23" rx="1.8" ry="3.6"/></g><path d="M26 27Q30 32 34 27" fill="none"/></g><path fill="#ff93b4" d="M4 33H56V54Q56 57 52 58L30 64 8 58Q4 57 4 54Z"/><path stroke-dasharray="2 2" stroke-width="1" fill="none" d="M8 38V54L30 60 52 54V38"/><path fill="#55535a" stroke="none" transform="translate(15 41) scale(.125)" d="M48 96C52.5 96 54 94.5 54 90V78C54 60 60 54 78 54H90C108 54 114 60 114 78V90C114 94.5 115.5 96 120 96C124.5 96 126 94.5 126 90V78C126 60 132 54 150 54H162C180 54 186 60 186 78V90C186 94.5 187.5 96 192 96C196.5 96 198 94.5 198 90V78C198 60 204 54 222 54H234C238.5 54 240 52.5 240 48C240 43.5 238.5 42 234 42H222C204 42 198 36 198 18V6C198 1.5 196.5 0 192 0C187.5 0 186 1.5 186 6V18C186 36 180 42 162 42H150C132 42 126 36 126 18V6C126 1.5 124.5 0 120 0C115.5 0 114 1.5 114 6V18C114 36 108 42 90 42H78C60 42 54 36 54 18V6C54 1.5 52.5 0 48 0C43.5 0 42 1.5 42 6V18C42 36 36 42 18 42H6C1.5 42 0 43.5 0 48C0 52.5 1.5 54 6 54H18C36 54 42 60 42 78V90C42 94.5 43.5 96 48 96Z"/><g fill="#ddf78b"><rect x="11" y="30" width="10" height="8" rx="4"/><rect x="39" y="30" width="10" height="8" rx="4"/></g></g></svg>'};
+const homeMark='<svg aria-hidden="true" class="homeMark" viewBox="0 0 60 54" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"><path d="M17 12H43M50 12H56V39Q56 42 52 43L30 50 8 43Q4 42 4 39V12H10"/><rect x="10" y="4" width="12" height="14" rx="6"/><rect x="38" y="4" width="12" height="14" rx="6"/><path fill="currentColor" stroke="none" transform="translate(11 23) scale(.158)" d="M48 96C52.5 96 54 94.5 54 90V78C54 60 60 54 78 54H90C108 54 114 60 114 78V90C114 94.5 115.5 96 120 96C124.5 96 126 94.5 126 90V78C126 60 132 54 150 54H162C180 54 186 60 186 78V90C186 94.5 187.5 96 192 96C196.5 96 198 94.5 198 90V78C198 60 204 54 222 54H234C238.5 54 240 52.5 240 48C240 43.5 238.5 42 234 42H222C204 42 198 36 198 18V6C198 1.5 196.5 0 192 0C187.5 0 186 1.5 186 6V18C186 36 180 42 162 42H150C132 42 126 36 126 18V6C126 1.5 124.5 0 120 0C115.5 0 114 1.5 114 6V18C114 36 108 42 90 42H78C60 42 54 36 54 18V6C54 1.5 52.5 0 48 0C43.5 0 42 1.5 42 6V18C42 36 36 42 18 42H6C1.5 42 0 43.5 0 48C0 52.5 1.5 54 6 54H18C36 54 42 60 42 78V90C42 94.5 43.5 96 48 96Z"/></svg>';
 const composeButton='<button class="new peek" aria-label="New thread" data-go="n">'+artwork.peek+'<span>New</span></button>';
 
 const $=s=>document.querySelector(s), main=$('main'),nav=$('nav');
@@ -45,7 +46,7 @@ window.addEventListener('popstate',()=>{
  endChat();query='';refresh();scrollTo(0,0);
 });
 const button=(name,key,cls='')=>'<button data-key="'+key+'" class="'+cls+'">'+name+'</button>';
-function header(){ $('header').innerHTML='<span class="flex">'+svg(13)+'pocketwerk</span><small>'+(data?.mobile?'Private':data?'Read only':'')+'</small>'+toggle()+(data?button(svg(glyphs.length-1),'settings'):'') }
+function header(){ $('header').innerHTML='<span class="flex">'+(tab==='Pocket'?homeMark:svg(13))+'pocketwerk</span><small>'+(data?.mobile?'Private':data?'Read only':'')+'</small>'+toggle()+(data?button(svg(glyphs.length-1),'settings'):'') }
 let paused=false,retryTimer,checking=false;
 const veil=document.createElement('dialog');
 veil.id='connectionPause';veil.setAttribute('aria-labelledby','pauseTitle');
@@ -90,10 +91,10 @@ function lock(reason=''){
  $('form').onsubmit=async e=>{e.preventDefault();$('form button').disabled=true;try{await api('pair',{code:$('input').value});readRoute();await refresh()}catch{lock('Check the code or generate a new one on your Mac.')}};
 }
 function task(t){
- const phase=t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',done:'M12 19l4 4 8-9',blocked:'M18 13v7m0 4v.1'}[phase];
- const ring='<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
+ const phase=t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',blocked:'M18 13v7m0 4v.1'}[phase];
+ const ring=phase==='done'?'<svg class="meter readyLight" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="6" fill="currentColor"/></svg>':'<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
  const date=new Date(t.updatedAt);
- return button(ring+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Done',blocked:'Failed'})[phase]+'</strong> '+(t.bot?'Bot':['Pocket','Running'].includes(tab)?esc(data.spaces.find(w=>w.id===t.workspaceId)?.name):esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})))+'</small></span>›','t'+chats().indexOf(t),'row task '+phase+'Task');
+ return button(ring+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong> '+(t.bot?'Bot':['Pocket','Running'].includes(tab)?esc(data.spaces.find(w=>w.id===t.workspaceId)?.name):esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})))+'</small></span>›','t'+chats().indexOf(t),'row task '+phase+'Task');
 }
 function groups(){return data.spaces.map((w,i)=>{
  if(project&&w.id!==project)return '';
@@ -105,9 +106,22 @@ let requests=[],busy=false;
 const chats=()=>[...data.threads,...(data.bots||[])];
 const item=id=>chats().find(t=>t.id===id);
 const requestsFor=()=>chats().filter(t=>t.phase==='review');
-function composer(create=false){
- return '<form id="send" class="card">'+(create?'<label>Workspace<select required id="space"><option value="">Choose a workspace</option>'+data.spaces.map((w,i)=>'<option value="'+i+'">'+esc(w.name)+'</option>').join('')+'</select></label>':'')+
- '<textarea required aria-label="Message" maxlength="12000" rows="3" placeholder="'+(create?'What should Werk work on?':'Write a message…')+'"></textarea><label class="attach">Attach a file (up to 3 MB)<input type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md"></label><button class="primary" type="submit">'+(create?'Start thread':'Send')+'</button></form>';
+function newChat(){
+ document.body.classList.add('chatting');$('header').replaceChildren();
+ main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>New thread</b></div>'+toggle()+'</div>'+
+ '<div class="blankChat"><div>'+artwork.peek+'<h1>What’s on your mind?</h1><button id="space" aria-haspopup="dialog">Choose a workspace <span>⌄</span></button></div></div>'+
+ '<div id="dock"><small id="filename"></small>'+messageForm()+'</div>'+
+ '<dialog id="spaces" aria-labelledby="spaceTitle"><section><div class="flex"><h2 id="spaceTitle">Choose a workspace</h2><button aria-label="Close" id="closeSpaces">×</button></div>'+
+ (data.spaces.map((w,i)=>'<button class="row" data-space="'+i+'"><span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow">'+esc(w.name)+'</span><span class="chosen">✓</span></button>').join('')||'<p>Enable a workspace in Pocketwerk on your Mac.</p>')+'</section></dialog>';
+ const sheet=$('#spaces'),pick=$('#space');
+ pick.onclick=()=>sheet.showModal();$('#closeSpaces').onclick=()=>sheet.close();
+ sheet.onclick=e=>{
+  if(e.target===sheet)return sheet.close();
+  const row=e.target.closest('[data-space]');if(!row)return;
+  pick.value=row.dataset.space;pick.innerHTML=esc(data.spaces[pick.value].name)+' <span>⌄</span>';
+  sheet.querySelectorAll('[data-space]').forEach(el=>el.setAttribute('aria-pressed',String(el===row)));
+  sheet.close();$('#send textarea').focus();
+ };
 }
 
 function connection(){
@@ -138,6 +152,7 @@ document.addEventListener('submit',e=>{
  if(e.target.id!=='send')return;e.preventDefault();const form=e.target;
  const text=form.querySelector('textarea').value.trim();if(!text)return;
  const id=selected,workspaceId=data.spaces[$('#space')?.value]?.id;
+ if(!id&&!workspaceId){$('#spaces')?.showModal();return}
  perform(async()=>{
    const file=await fromFile(form.querySelector('input[type=file]').files[0]);
    const sent=await api('act',{kind:'message',id,workspaceId,text,file});
@@ -156,7 +171,7 @@ function draw(chat={}){
  nav.classList.toggle('compactNav',!data.mobile);
  nav.innerHTML=dest('Pocket',0)+(data.mobile?dest('Threads',1)+button(artwork.peek+'<span>New</span>','New','new peek')+dest('Bots',2)+dest('Review',11):button(artwork.peek+'<span>Sync</span>','sync','new peek')+dest('Threads',1));
  if(tab==='settings'){main.innerHTML=connection();return}
- if(tab==='New'){main.innerHTML='<h1>New thread</h1>'+composer(true);return}
+ if(tab==='New'){newChat();return}
  if(selected){const t=item(selected);if(t){enterChat(t,chat);return}selected=''}
  if(tab==='Bots'||tab==='Review'){
   const rows=tab==='Bots'?data.bots:requestsFor();
@@ -169,8 +184,12 @@ function draw(chat={}){
    main.innerHTML=button('‹ Pocket','Pocket','pocketBack')+'<h1>Running <span class="countTag">'+running.length+'</span></h1>'+(list(running)||'<p>No threads running.</p>');return
   }
   const projects=data.spaces.map((w,i)=>{
-   const rows=data.threads.filter(t=>t.workspaceId===w.id),done=rows.filter(t=>t.phase==='done').length;
-   return button('<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow"><b>'+esc(w.name)+'</b><small><span>'+done+' done</span> <span>'+(rows.length-done)+' open</span></small></span>›','project:'+i,'row projectStat');
+   const rows=data.threads.filter(t=>t.workspaceId===w.id);
+   const summary=Object.entries({working:'working',review:'needs you',blocked:'failed',done:'ready',draft:'idle'}).map(([key,label])=>{
+    const count=rows.filter(t=>t.phase===key).length;
+    return count?'<span class="'+key+'Task">'+count+' '+(key==='review'&&count>1?'need you':label)+'</span>':'';
+   }).join('')||'No threads';
+   return button('<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow"><b>'+esc(w.name)+'</b><small>'+summary+'</small></span>›','project:'+i,'row projectStat');
   }).join('');
   const recent=data.threads.filter(t=>!t.running).slice(0,3);
   main.innerHTML=button((running.length?gear:moon)+'<span><b>'+(running.length?running.length+' running':'All quiet')+'</b><small>'+(running.length?'View running threads ›':'No threads running')+'</small></span>','Running','pulseHead')+list(running)+
@@ -194,7 +213,7 @@ async function refresh(auto=false){const run=++seq;try{
  saveRoute(true);messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(build)pageViewer(build);
  }catch(e){if(run===seq){if(e.message==='401')lock();else if(e.message==='offline'){if(checking)throw e;pause()}else if(e.message==='404'&&selected){selected='';build='';return refresh()}else inlineError(main,'Could not load this view. Refresh to try again.')}}}
 document.onclick=async e=>{
- if(e.target.closest('#theme')){root.dataset.colorMode=root.dataset.colorMode==='dark'?'light':'dark';if(chatId)$('.chatTop #theme').outerHTML=toggle();else header();return}
+ if(e.target.closest('#theme')){root.dataset.colorMode=root.dataset.colorMode==='dark'?'light':'dark';if($('.chatTop #theme'))$('.chatTop #theme').outerHTML=toggle();else header();return}
  const k=e.target.closest('[data-key]')?.dataset.key;if(!k||!data||busy)return;
  
  if(k.startsWith('approve:')||k.startsWith('deny:')){
@@ -203,6 +222,7 @@ document.onclick=async e=>{
    return perform(async()=>{await api('act',{kind:'decision',decision,id:selected,requestId:req.requestId,detail:req.detail});await syncChat().catch(handleSyncError)},e.target.closest('.question')||main);
  }
  if(($('#send textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))return;
+ if(k==='back'&&tab==='New'){tab='Pocket'}
  if(k==='renew'||k==='disable'){
    if(!confirm(k==='renew'?'Refresh only the Pocketwerk UDP 51822 rule?':'Turn off phone access until you re-enable it on the Mac? Your VPN stays on.'))return;
    return perform(async()=>{if(k==='disable'){await api('act',{kind:'disable',confirm:true});lock('Phone access disabled.')}else{await api('act',{kind:'refresh'});await refresh()}});
