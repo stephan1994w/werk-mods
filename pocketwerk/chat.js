@@ -137,7 +137,7 @@ function pageViewer(key){
  const id=chatId,page=gallery.find(p=>p.key===key);if(!page||document.querySelector('.pageViewer[open]'))return;
  build=key;saveRoute();
  const dialog=document.createElement('dialog');dialog.className='reader pageViewer';
- dialog.innerHTML='<div><button aria-label="Back to chat">‹ Back</button><b></b></div><section class="pageTabs"></section><section class="pageBody"></section>';
+ dialog.innerHTML='<div><b></b><button type="button" aria-label="Close preview and return to chat"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M6 18L18 6"/></svg>Close</button></div><section class="pageTabs"></section><section class="pageBody"></section>';
  dialog.querySelector('b').textContent=page.title;
  const body=dialog.querySelector('.pageBody'),tabs=dialog.querySelector('.pageTabs');
  let index=0,run=0,cleanup=()=>{};
@@ -152,7 +152,13 @@ function pageViewer(key){
   }catch{if(seq!==run||!dialog.open)return;if(!thumbnail)return load(true);body.textContent='This preview is unavailable.'}
  }
  function populate(){tabs.replaceChildren();tabs.hidden=page.files.length<2;page.files.forEach((f,i)=>{const b=document.createElement('button');b.textContent=f.label;b.setAttribute('aria-pressed',String(i===index));b.onclick=()=>{index=i;populate()};tabs.append(b)});load()}
- dialog.querySelector('button').onclick=()=>dialog.close();dialog.onclose=()=>{cleanup();dialog.remove();if(chatId===id&&build===key&&!document.querySelector('.pageViewer[open]')){build='';saveRoute(true)}};document.body.append(dialog);dialog.showModal();populate();
+ function finish(){
+  dialog.onclose=null;cleanup();dialog.remove();
+  if(chatId===id&&build===key&&!document.querySelector('.pageViewer[open]')){build='';saveRoute(true)}
+ }
+ dialog.onclose=finish;
+ dialog.querySelector('button').onclick=()=>{dialog.close();finish()};
+ document.body.append(dialog);dialog.showModal();populate();
 }
 main.addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)pageViewer(b.dataset.page)});
 function trackChat(){
