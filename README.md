@@ -45,3 +45,4 @@ Organise threads by topic, feature or priority. Each project keeps its own group
 ## Pocketwerk
 
 Being reworked. Installation instructions will follow.
+Pocketwerk is developed directly in pocketwerk/. The snapshot script compares it but will not overwrite it. Run node pocketwerk-test.mjs before deploying. Publish only reviewed contents of pocketwerk/, never this repository, its Git history, installation state or other mods. For older versions follow the restore guide from that commit. The new version requires reconfiguration and a fresh phone pairing; check renewal separately before replacing a working install.

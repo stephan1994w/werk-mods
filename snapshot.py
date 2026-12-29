@@ -12,6 +12,15 @@ for mod in sorted(live.iterdir()):
         print('Skipped:', mod.name)
         continue
     assert json.loads((mod / 'mod.json').read_text())['id'] == mod.name
+    if mod.name == 'pocketwerk':
+        # The repository is the source. Never overwrite newer work with an older release.
+        for src in mod.rglob('*'):
+            if src.is_file() and not src.is_symlink():
+                dst = root / src.relative_to(live)
+                if not dst.is_file() or dst.read_bytes() != src.read_bytes():
+                    print('Pocketwerk differs from installed release; review manually:', src.name)
+                seen.add(dst)
+        continue
     for src in sorted(mod.rglob('*')):
         rel = src.relative_to(live)
         if src.is_symlink() or any(p.startswith('.') or p in ('node_modules', 'state', 'secrets', 'cache') for p in rel.parts):
@@ -22,8 +31,6 @@ for mod in sorted(live.iterdir()):
             print('Review excluded file:', rel)
             continue
         data = src.read_bytes()
-        if str(rel) == 'pocketwerk/host.ts':
-            data = mac.sub(b'HOME_ROUTER_MAC', data)
         if re.search(rb'github_pat_|gh[pousr]_[\w]{20,}|BEGIN [A-Z ]*PRIVATE KEY|sk-[\w-]{24,}', data):
             raise ValueError(f'Check credentials in {rel}')
         dst = root / rel

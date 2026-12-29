@@ -1,6 +1,26 @@
 {
-  "id":"pocketwerk", "name":"Pocketwerk", "icon":"smartphone", "host":"host.ts",
-  "description":"Private Pixel companion. Pair over WireGuard in the Pocketwerk sidebar.",
-  "permissions":["ui.slots","workspace.read","threads.events","network","threads.deliver","threads.create","threads.approvals","threads.attachments","bots.read"],
-  "settings":[{"key":"tailHost","label":"Private Tailscale Serve hostname (name.tailnet.ts.net, no https://)","type":"string","default":""}]
+  "id": "pocketwerk",
+  "name": "Pocketwerk",
+  "icon": "smartphone",
+  "host": "host.ts",
+  "description": "Private phone access to Werk on macOS via your Tailscale or WireGuard connection.",
+  "permissions": [
+    "ui.slots",
+    "workspace.read",
+    "threads.events",
+    "network",
+    "threads.deliver",
+    "threads.create",
+    "threads.approvals",
+    "threads.attachments",
+    "bots.read",
+    "threads.draft"
+  ],
+  "secrets": [
+    {
+      "key": "EE_HOME_GATEWAY",
+      "label": "Optional: existing EE Hub renewal only (gateway MAC, UDP 51822 to 51820)",
+      "required": false
+    }
+  ]
 }

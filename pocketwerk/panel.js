@@ -1,36 +1,42 @@
-const $=id=>document.getElementById(id);
-const rpc=(method,payload)=>window.n8nWerkMod.rpc(method,payload);
-let network={},qrExpiry,revision=0;
-function el(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
-function action(text,run){const b=el('button',text);b.onclick=()=>perform(run);return b}
-async function perform(run){$('error').textContent='';try{await run()}catch{$('error').textContent='Could not complete that action. Refresh and check the connection.'}await update()}
-async function update(check=false){
- const id=++revision;
- try{
- if(check)network=await rpc('network');
- const d=await rpc('control');if(id!==revision)return;
- const ready=d.remote&&network.served&&!network.public&&d.remote==='https://'+network.name;
- $('live').textContent=(d.listening?'● Running':'Offline')+' · '+d.devices.length+' paired';
- $('devices').replaceChildren();if(!d.devices.length)$('devices').append(el('p','No paired devices.'));
- for(const device of d.devices){const row=el('div','');row.className='device';const line=el('div','');line.className='line';line.append(el('b',device.name),action('Revoke',()=>rpc('disconnect',{id:device.id})));row.append(line,el('small','Last seen '+new Date(device.last).toLocaleString()+' · '+(device.origin===d.local?'Mac':device.name==='Pixel'?'Trusted · WireGuard':'Private HTTPS')),el('p','Expires '+new Date(device.until).toLocaleString()));$('devices').append(row)}
- $('stop').disabled=!d.devices.length&&!d.expires;
- $('mode').textContent=d.phone?'WireGuard · Pixel ready':ready?'Private HTTPS configured':d.remote?'Private route unverified':'Mac only';
- $('guide').textContent=d.phone?'Turn on WireGuard, scan with your Pixel Camera and open in Chrome. Use the same browser next time.':ready?'Scan the one-time QR with your Android camera.':'This address opens on your Mac, not your phone. A private route is needed for Android.';
- $('address').textContent=d.phone||(ready?d.remote:d.local);
- $('net').textContent=d.phone?'EE Hub · '+d.lease.state+(d.lease.expires?' · expires '+new Date(d.lease.expires).toLocaleString():''):(network.state||'Not checked')+(network.public?' · Public Funnel detected. Do not pair.':network.served?' · Serve route detected':' · No verified Serve route');
- $('local').textContent='Mac: '+d.local+(d.remote?' · Configured: '+d.remote:'');
- $('manual').hidden=!d.phone;
- $('pair').textContent=d.phone?'Pair Pixel with QR':ready?'Pair phone with QR':'Show Mac pairing code';$('pair').disabled=!d.phone&&!!d.remote&&!ready;
- if(!d.expires||qrExpiry!==d.expires)$('qr').replaceChildren();
- $('pending').replaceChildren();if(d.expires)$('pending').append(el('p','Pairing expires at '+new Date(d.expires).toLocaleTimeString()),action('Cancel pairing',()=>rpc('disconnect',{cancel:true})));
- $('spaces').replaceChildren();for(const w of d.spaces){const label=el('label',w.name),input=document.createElement('input');input.type='checkbox';input.checked=w.enabled;input.onchange=()=>perform(()=>rpc('access',{id:w.id,enabled:input.checked}));label.append(input);$('spaces').append(label)}
- $('history').checked=d.history;
- }catch{$('error').textContent='Could not read Pocketwerk status.'}
+const $=s=>document.querySelector(s),rpc=(m,p)=>window.n8nWerkMod.rpc(m,p);
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+let mode='',state,profiles,expiry,busy=false;
+async function run(fn){
+  if(busy)return;
+  busy=true;$('#error').textContent='';
+  try{await fn()}catch(e){$('#error').textContent=e.message||'Check the connection and refresh.'}finally{busy=false}
 }
-$('refresh').onclick=()=>perform(()=>update(true));
-$('history').onchange=()=>perform(()=>rpc('access',{kind:'history',enabled:$('history').checked}));
-$('stop').onclick=()=>perform(()=>rpc('disconnect',{all:true}));
-$('manual').onclick=()=>perform(()=>rpc('pairDevice',{manual:true}));
-$('pair').onclick=()=>perform(async()=>{const result=await rpc('pairDevice');if(result.link){const qr=qrcode(0,'M');qr.addData(result.link);qr.make();qrExpiry=result.expires||(await rpc('control')).expires;$('qr').innerHTML=qr.createSvgTag(6,24)}});
-for(const name of ['Memory library','Artifact library']){const label=el('label',name);label.append(el('small','Unavailable'));$('locked').append(label)}
-update(true);setInterval(()=>{if(!document.hidden)update()},5000);
+function click(id,fn){if($(id))$(id).onclick=()=>run(fn)}
+const help='<button id="help">Ask Werk to help set up WireGuard</button><small>Opens a draft for you to review. Nothing is sent.</small>';
+function access(){return `<details><summary>Workspaces · ${state.spaces.filter(s=>s.enabled).length} enabled</summary>${state.spaces.map((s,i)=>`<label>${esc(s.name)}<input type="checkbox" data-space="${i}" ${s.enabled?'checked':''}></label>`).join('')}<small>New workspaces follow Werk’s mod permissions. Full access also includes all bot chats.</small></details>`}
+function home(){return `<h1>Take Werk with you.</h1><p>Connect your phone privately. Your Mac runs Werk and keeps your data.</p>
+<button id="ts" class="choice"><b>›</b>Tailscale · Easiest<small>Sign in on both devices, then pick your phone. No router setup.</small></button>
+<button id="wg" class="choice"><b>›</b>WireGuard<small>Use a tunnel you already have or prepare both profiles here. May need router setup.</small></button><p>Phone access is off. You choose when to enable it.</p>`}
+function wire(){return `<ol><li>Install <a href="https://www.wireguard.com/install/">WireGuard</a> on both devices.</li><li>Already connected? Turn on both tunnels and refresh. Otherwise, ask Werk to guide you.</li></ol>${help}
+<details ${profiles?'open':''}><summary>Prepare both profiles</summary>${profiles?`<p>In Finder press ⇧⌘G and paste this folder:</p><code>${esc(profiles.folder)}</code><ol><li>Import Pocketwerk.conf in WireGuard on your Mac.</li><li>Open Phone.html. In WireGuard on your phone tap + → Scan from QR code. Close the page.</li><li>Turn both tunnels on and refresh. Check the handshake before pairing.</li></ol><p>Keep these files private. Removed after 10 minutes while Werk runs.</p><button id="clear">Remove temporary files</button>`:`<p>Use your home public IPv4 or DNS name. The same UDP port must reach WireGuard on this Mac. Never forward TCP 43871.</p><label for="endpoint">Home address</label><input id="endpoint" placeholder="vpn.example.com"><label for="port">WireGuard UDP port</label><input id="port" type="number" value="51820"><button id="prepare">Create local profiles</button>`}</details>`}
+async function setup(){
+  const ts=mode==='Tailscale',ips=state.addresses[mode],peers=ts&&ips.length?await rpc('discover'):[];
+  const mac=profiles&&!ts&&ips.includes(profiles.mac)?profiles.mac:ips[0];
+  return `<button id="back" class="link">‹ Change connection</button><h1>${mode}</h1>${ts?`<ol><li>Install <a href="https://tailscale.com/download">Tailscale</a> on your Mac and phone.</li><li>Sign in to the same private network on both. Turn Tailscale on, then refresh here.</li></ol>`:wire()}
+  ${!mac?`<section>No matching Mac tunnel yet.<button id="retry">Check again</button></section>`:`<section><small>Mac VPN address detected</small><select aria-label="Mac VPN address" id="mac">${ips.map(ip=>`<option ${ip===mac?'selected':''}>${esc(ip)}</option>`).join('')}</select>
+  ${peers.length?`<label for="peer">Choose your phone</label><select id="peer"><option value="">Select a device</option>${peers.map(p=>`<option value="${esc(p.ip)}">${esc(p.name)} · ${esc(p.ip)}</option>`).join('')}</select>`:`<label for="peer">Phone’s ${mode} IPv4</label><input id="peer" value="${!ts&&profiles?.mac===mac?esc(profiles.peer):''}"><small>${ts?'No devices detected. Copy the 100.x address from Tailscale on your phone.':'In WireGuard on your phone, look under Interface → Addresses. Omit /32.'}</small>`}
+  <label>Full access<input id="full" type="checkbox"></label><small>Off: read thread history. On: send messages, files and approvals, and access all bots with your Mac permissions.</small></section>${access()}<button id="enable" class="primary">Enable phone access</button>`}`;
+}
+function active(){return `<span class="step">${esc(state.config.mode)} · ${state.config.full?'Full access':'Read only'}</span><h1>${!state.phone?'Waiting for VPN':state.devices.length?'Phone paired':'Pair your phone'}</h1><p>${state.phone?'Turn on your VPN. Scan with your phone camera, not the VPN app.':'Turn on the selected tunnel on this Mac and refresh.'}</p>
+${state.phone?`<code>${esc(state.phone)}</code><div id="qr"></div><p id="hint"></p><button class="primary" id="pair">Show pairing QR</button><button id="manual">Use a code</button>`:''}
+${state.devices.map((d,i)=>`<div class="row"><span>${esc(d.name)} · ${new Date(d.last).toLocaleDateString()}</span><button class="link" data-revoke="${i}">Revoke</button></div>`).join('')}${access()}<p>Keep Werk open and your Mac awake. Trust expires after 30 inactive days.</p><button id="off">Disable and unpair</button>`}
+async function render(){
+  clearTimeout(expiry);state=await rpc('control');
+  $('main').innerHTML=state.config?active():mode?await setup():home();
+  click('#ts',()=>{mode='Tailscale';return render()});click('#wg',()=>{mode='WireGuard';return render()});click('#back',()=>{mode='';return render()});
+  click('#retry',render);click('#help',()=>rpc('help'));
+  click('#prepare',async()=>{profiles=await rpc('prepare',{endpoint:$('#endpoint').value.trim(),port:Number($('#port').value)});if(profiles)await render()});
+  click('#clear',async()=>{await rpc('clearProfiles');profiles=null;await render()});
+  click('#enable',async()=>{if(await rpc('configure',{mode,mac:$('#mac').value,peer:$('#peer').value.trim(),full:$('#full').checked})){await rpc('clearProfiles');profiles=null;await render()}});
+  click('#off',async()=>{await rpc('disable');mode='';await render()});
+  click('#manual',async()=>{await rpc('pairDevice',{manual:true});await render()});
+  click('#pair',async()=>{const result=await rpc('pairDevice');if(!result.link)return;const q=qrcode(0,'M');q.addData(result.link);q.make();$('#qr').innerHTML=q.createSvgTag(5,24);$('#hint').textContent='One use · two minutes. Refresh here after scanning.';expiry=setTimeout(()=>run(render),Math.max(0,result.expires-Date.now()))});
+  document.querySelectorAll('[data-space]').forEach(n=>n.onchange=()=>run(async()=>{const s=state.spaces[n.dataset.space];try{if((await rpc('access',{id:s.id,enabled:n.checked})).ok)s.enabled=n.checked}finally{n.checked=s.enabled}}));
+  document.querySelectorAll('[data-revoke]').forEach(n=>n.onclick=()=>run(async()=>{await rpc('disconnect',{id:state.devices[n.dataset.revoke].id});await render()}));
+}
+click('#reload',render);run(render);

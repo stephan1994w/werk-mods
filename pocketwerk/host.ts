@@ -4,26 +4,82 @@ import {createConnection} from 'node:net';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {openSync,closeSync,fstatSync,realpathSync,constants} from 'node:fs';
-import {execFile} from 'node:child_process';
-import {existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {createHash, randomBytes, randomInt} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
 
-// Personal EE Hub setup. Never map Pocketwerk's web port or change another rule.
+import {networkInterfaces} from 'node:os';
+import {isIPv4} from 'node:net';
+import {generateKeyPairSync} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {existsSync,mkdtempSync,writeFileSync,unlinkSync,rmdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+
+async function discover(){
+  const bin=['/Applications/Tailscale.app/Contents/MacOS/Tailscale','/opt/homebrew/bin/tailscale','/usr/local/bin/tailscale'].find(existsSync);
+  if(!bin)return [];
+  const raw=await new Promise(resolve=>execFile(bin,['status','--json'],{timeout:3000,maxBuffer:2000000},(err,out)=>resolve(err?'':out)));
+  try{
+    const info=JSON.parse(raw);
+    if(info.BackendState!=='Running'||!info.Self.TailscaleIPs.some(ip=>addresses('Tailscale').includes(ip)))return [];
+    return Object.values(info.Peer||{}).map(p=>({name:p.HostName||p.OS||'Device',ip:p.TailscaleIPs.find(ip=>validIP('Tailscale',ip))})).filter(p=>p.ip);
+  }catch{return []}
+}
+function keys(){
+  const pair=generateKeyPairSync('x25519');
+  const {x,d}=pair.privateKey.export({format:'jwk'});
+  return {pub:Buffer.from(x,'base64url').toString('base64'),priv:Buffer.from(d,'base64url').toString('base64')};
+}
+function setup(ctx){
+  let folder,timer,preparing=false,closed=false;
+  function clear(){
+    clearTimeout(timer);
+    if(!folder)return;
+    for(const file of ['Pocketwerk.conf','Phone.html','qrcode.js'])try{unlinkSync(join(folder,file))}catch(e){if(e.code!=='ENOENT')ctx.log.warn('Remove temporary VPN files manually')}
+    try{rmdirSync(folder)}catch{}folder=undefined;
+  }
+  ctx.rpc.handle('discover',discover);
+  ctx.rpc.handle('help',async()=>{
+    const workspace=ctx.workspace.workspaces().find(w=>ctx.workspace.isEnabled(w.id));
+    if(!workspace)throw Error('Enable a workspace for Pocketwerk first.');
+    await ctx.threads.draft({workspaceId:workspace.id,prompt:'Help me set up WireGuard for Pocketwerk on this Mac and my phone. Walk me through one step at a time. Check for an existing tunnel first. Help me find the public endpoint, select a free UDP port and use Prepare profiles in Pocketwerk. Never read or display private keys, QR codes or profile contents. Ask before changing any network or router settings. Never forward the web port. Test with Wi-Fi off on the phone.'});return true;
+  });
+  ctx.rpc.handle('clearProfiles',()=>{clear();return true});
+  ctx.rpc.handle('prepare',async({endpoint,port})=>{
+    if(closed||preparing||folder)throw Error('Finish or clear the current import first.');
+    if(typeof endpoint!=='string'||endpoint.length>253||!(isIPv4(endpoint)||/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(endpoint))||!Number.isInteger(port)||port<1||port>65535)throw Error('Enter a hostname or IPv4 and a UDP port from 1 to 65535.');
+    preparing=true;
+    try{
+      if(!await ctx.ui.confirm({title:'Prepare private WireGuard profiles?',message:'Create temporary Mac and phone profiles for '+endpoint+':'+port+'. Import them within 10 minutes. Never share these files or their QR. No router changes.',confirmLabel:'Prepare'})||closed)return null;
+      const mac='10.203.'+randomInt(1,255)+'.1',peer=mac.slice(0,-1)+'2';
+      const a=keys(),b=keys();
+      const desktop=`[Interface]\nPrivateKey = ${a.priv}\nAddress = ${mac}/32\nListenPort = ${port}\n\n[Peer]\nPublicKey = ${b.pub}\nAllowedIPs = ${peer}/32\n`;
+      const phone=`[Interface]\nPrivateKey = ${b.priv}\nAddress = ${peer}/32\n\n[Peer]\nPublicKey = ${a.pub}\nAllowedIPs = ${mac}/32\nEndpoint = ${endpoint}:${port}\nPersistentKeepalive = 25\n`;
+      folder=mkdtempSync(join(tmpdir(),'Pocketwerk-'));
+      const save=(name,text)=>writeFileSync(join(folder,name),text,{mode:0o600,flag:'wx'});
+      save('Pocketwerk.conf',desktop);
+      save('qrcode.js',readFileSync(new URL('./qrcode.js',import.meta.url)));
+      save('Phone.html',`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self' file:"><title>Private WireGuard import</title><h2>Scan in WireGuard, then close this tab.</h2><p>Private key. Never share or screenshot.</p><script src="qrcode.js"></script><script>const q=qrcode(0,'M');q.addData(${JSON.stringify(phone)});q.make();document.body.insertAdjacentHTML('beforeend',q.createSvgTag(6,24));</script>`);
+      timer=setTimeout(clear,600000);
+      return {folder,mac,peer};
+    }catch{clear();throw Error('Could not prepare local profiles.')}finally{preparing=false}
+  });
+  return ()=>{closed=true;clear()};
+}
+// Optional legacy EE Hub adapter. Never map Pocketwerk's web port or change another rule.
 const mappingKey='<NewRemoteHost></NewRemoteHost><NewExternalPort>51822</NewExternalPort><NewProtocol>UDP</NewProtocol>';
 const mappingName='Pocketwerk-WireGuard';
 const day=86400;
-let stopRenewal;
+let stopRenewal,leaseInfo,refreshLease,homeRouter;
 async function homeMac(){
   const run=(bin,args)=>new Promise(resolve=>execFile(bin,args,{timeout:3000,maxBuffer:4000000},(err,out)=>resolve(err?'':out)));
   const [route,arp,ip,sockets,tunnels]=await Promise.all([
     run('/sbin/route',['-n','get','default']),run('/usr/sbin/arp',['-n','192.168.1.254']),
     run('/usr/sbin/ipconfig',['getifaddr','en0']),run('/usr/sbin/netstat',['-anv','-p','udp']),run('/sbin/ifconfig',[])
   ]);
-  if(!route.includes('gateway: 192.168.1.254\n')||!route.includes('interface: en0\n')||!arp.includes('at HOME_ROUTER_MAC on en0 '))return '';
-  if(!/^udp4\s+0\s+\d+\s+\*\.51820\s+.*WireGuardNetwork:/m.test(sockets)||!tunnels.includes('inet 10.77.38.1 -->'))return '';
+  if(!route.includes('gateway: 192.168.1.254\n')||!route.includes('interface: en0\n')||!arp.includes('at '+homeRouter+' on en0 '))return '';
+  if(!/^udp4\s+0\s+\d+\s+\*\.51820\s+.*WireGuardNetwork:/m.test(sockets)||config?.mode!=='WireGuard'||!tunnels.includes('inet '+config.mac+' -->'))return '';
   return /^192\.168\.1\.(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-3])$/.test(ip.trim())?ip.trim():'';
 }
 async function hub(action,fields,signal){
@@ -91,41 +147,49 @@ function startRenewal(ctx){
   return ()=>{stopped=true;clearTimeout(timer);controller?.abort()};
 }
 
-import {networkInterfaces} from 'node:os';
+let stopSetup;
 
-const phoneHost='10.77.38.1:43871',phoneOrigin='http://'+phoneHost;
-let phoneServer,phoneTimer,leaseInfo,refreshLease,stopPhone,disablePhone;
-function pixelSocket(socket){
-  return socket.localAddress==='10.77.38.1'&&socket.remoteAddress==='10.77.38.2';
+let config,phoneHost,phoneOrigin,phoneServer,stopPhone,disablePhone;
+function validIP(mode,ip){
+  if(typeof ip!=='string'||!isIPv4(ip))return false;
+  const [a,b]=ip.split('.').map(Number);
+  return mode==='Tailscale'?a===100&&b>=64&&b<=127:mode==='WireGuard'&&(a===10||a===172&&b>=16&&b<=31||a===192&&b===168);
 }
+function addresses(mode){
+  return Object.entries(networkInterfaces()).filter(([name])=>/^utun\d+$/.test(name)).flatMap(([,ips])=>(ips||[]).map(x=>x.address).filter(ip=>validIP(mode,ip)));
+}
+function valid(c){return c&&validIP(c.mode,c.mac)&&validIP(c.mode,c.peer)&&c.mac!==c.peer&&typeof c.full==='boolean'}
+function setConfig(c){config=valid(c)?c:null;phoneHost=config?config.mac+':43871':'';phoneOrigin=config?'http://'+phoneHost:''}
+function allowed(socket){return config&&socket.localAddress===config.mac&&socket.remoteAddress===config.peer}
 function startPhone(ctx,handle){
   let stopped=false;
-  const close=()=>{
-    const old=phoneServer;phoneServer=undefined;
+  function close(){
+    const old=phoneServer;phoneServer=undefined;pairing=undefined;
     old?.close();old?.closeAllConnections();
-    if(pairing?.origin===phoneOrigin)pairing=undefined;
-    if(ctx.storage.get('phoneOff'))forgetPhones();
-  };
+  }
   function watch(){
-    const tunnel=Object.entries(networkInterfaces()).some(([name,addresses])=>/^utun\d+$/.test(name)&&addresses?.some(a=>a.address==='10.77.38.1'));
-    if(stopped||!tunnel||ctx.storage.get('phoneOff')){if(phoneServer)close();return}
+    if(stopped||!config||!addresses(config.mode).includes(config.mac)){if(phoneServer)close();return}
     if(phoneServer)return;
     const listener=phoneServer=createServer((req,res)=>{
-      if(listener!==phoneServer||!pixelSocket(req.socket)){res.writeHead(403);return res.end()}
-      return handle(req,res);
+      if(listener!==phoneServer||!allowed(req.socket)){res.writeHead(403);return res.end()}
+      return handle(req,res,listener);
     });
     listener.requestTimeout=20000;
-    listener.on('error',()=>{if(phoneServer===listener){close();ctx.log.warn('WireGuard listener unavailable')}});
-    listener.listen(43871,'10.77.38.1');
+    listener.on('error',()=>{if(phoneServer===listener){close();ctx.log.warn('Private listener unavailable')}});
+    listener.listen(43871,config.mac);
   }
-  disablePhone=()=>{ctx.storage.set('phoneOff',true);close()};
-  watch();phoneTimer=setInterval(watch,10000);
-  ctx.ui.registerCommand({id:'phone-access',title:'Pocketwerk: Manage Pixel access',icon:'smartphone',run:async()=>{
-    const off=!!ctx.storage.get('phoneOff');
-    if(!await ctx.ui.confirm({title:off?'Enable Pixel access?':'Disable Pixel access?',message:'Only the WireGuard phone listener and its sessions are affected. WireGuard itself remains separate.',confirmLabel:off?'Enable':'Disable'}))return;
-    ctx.storage.set('phoneOff',!off);watch();
-  }});
-  stopPhone=()=>{stopped=true;clearInterval(phoneTimer);close()};
+  function change(c){reset();close();ctx.storage.set('connection',c);setConfig(c);watch()}
+  disablePhone=()=>change(null);
+  ctx.rpc.handle('disable',()=>{disablePhone();return {ok:true}});
+  ctx.rpc.handle('configure',async input=>{
+    if(!valid(input)||!addresses(input.mode).includes(input.mac))throw Error('Connect your VPN and check both private addresses.');
+    const {mode,mac,peer,full}=input;
+    if(!await ctx.ui.confirm({title:'Enable Pocketwerk on '+mode+'?',message:'Only '+peer+' can pair with '+mac+'. '+(full?'Allow messages, files, all bot chats and supported approvals using your Mac permissions.':'Read thread history only.')+' Existing pairings will be revoked.',confirmLabel:'Enable'}))return false;
+    if(stopped||!addresses(mode).includes(mac))return false;
+    change({mode,mac,peer,full});return true;
+  });
+  watch();const timer=setInterval(watch,10000);
+  stopPhone=()=>{stopped=true;clearInterval(timer);close()};
 }
 
 function questionReply(questions,input){
@@ -377,7 +441,7 @@ function pending(ctx,id){
 }
 function mobileSnapshot(ctx){
   const data=snapshot(ctx);
-  data.mobile=true;data.lease=leaseInfo();
+  data.mobile=true;data.lease=leaseInfo?.();
   data.bots=ctx.bots.all().filter(b=>b.threadId).map(b=>({id:b.threadId,title:b.name,bot:true,running:ctx.threads.running(b.threadId),phase:phaseOf(ctx.threads.events(b.threadId)??[],ctx.threads.running(b.threadId))}));
   return data;
 }
@@ -434,12 +498,11 @@ async function act(ctx,input,session,data,send,after){
   }finally{session.busy=false}
 }
 
-const local = '127.0.0.1:43871';
 const assets = new Map(Object.entries({
   '/':'text/html; charset=utf-8','/preview-frame.html':'text/html; charset=utf-8','/app.js':'text/javascript','/chat.js':'text/javascript','/style.css':'text/css',
   '/manifest.webmanifest':'application/manifest+json','/icon.png':'image/png','/small.png':'image/png'
 }));
-let server, pairing;
+let pairing;
 const devices=new Map();
 const trustSeconds=30*86400;
 const fingerprint=token=>createHash('sha256').update(token).digest('hex');
@@ -447,14 +510,14 @@ let trustStore;
 function saveTrusted(){
   const rows=[];
   for(const [digest,d] of devices)if(d.origin===phoneOrigin)rows.push({digest,id:d.id,last:d.last,until:d.until});
-  trustStore.set('trustedPixels',rows);
+  trustStore.set('trustedDevices',rows);
 }
 function loadTrusted(ctx){
   trustStore=ctx.storage;
   devices.clear();
-  if(!trustStore.get('phoneOff'))for(const row of trustStore.get('trustedPixels')??[]){
+  if(config)for(const row of trustStore.get('trustedDevices')??[]){
     if(!/^[a-f0-9]{64}$/.test(row.digest)||!(row.until>Date.now())||row.until>row.last+trustSeconds*1000)continue;
-    devices.set(row.digest,{id:row.id,name:'Pixel',origin:phoneOrigin,token:row.digest,last:row.last,until:row.until,answered:new Set()});
+    devices.set(row.digest,{id:row.id,name:'Phone',origin:phoneOrigin,token:row.digest,last:row.last,until:row.until,answered:new Set()});
   }
   saveTrusted();
 }
@@ -473,19 +536,6 @@ function prune(){
   if(pairing&&(pairing.until<=Date.now()||pairing.tries<=0))pairing=undefined;
 }
 function spacesFor(ctx){return ctx.workspace.workspaces().filter(w=>ctx.workspace.isEnabled(w.id)).map(({id,name})=>({id,name,enabled:!(ctx.storage.get('excluded')??[]).includes(id)}))}
-function inspectNetwork(){
-  const bin=['/Applications/Tailscale.app/Contents/MacOS/Tailscale','/opt/homebrew/bin/tailscale','/usr/local/bin/tailscale'].find(existsSync);
-  if(!bin)return {state:'Tailscale not detected'};
-  const read=args=>new Promise(resolve=>execFile(bin,args,{timeout:1800,maxBuffer:2000000},(err,out)=>resolve(err?'':out)));
-  return Promise.all([read(['status','--json']),read(['serve','status','--json'])]).then(([status,serve])=>{
-    try{const info=JSON.parse(status),name=info.Self?.DNSName?.replace(/\.$/,'');
-      const config=JSON.parse(serve||'{}');
-      const route=name+':443';
-      const proxy=config.Web?.[route]?.Handlers?.['/']?.Proxy;
-      return {state:info.BackendState==='Running'?'Tailscale connected':'Tailscale offline',name,served:proxy==='http://'+local,public:!!config.AllowFunnel?.[route]};
-    }catch{return {state:'Tailscale status unavailable'}}
-  });
-}
 function snapshot(ctx){
   const spaces=spacesFor(ctx).filter(w=>w.enabled);
   const allowed=new Set(spaces.map(w=>w.id));
@@ -525,47 +575,25 @@ function historyFor(ctx,id){
 }
 export default {
   async onStart(ctx){
-    loadTrusted(ctx);
+    stopSetup=setup(ctx);setConfig(ctx.storage.get('connection'));loadTrusted(ctx);
     stopQueues=watchQueues(ctx);
     ctx.onThreadEvent(id=>{for(const v of viewers)if(v.id===id)v.wake()});
-    const remote=()=>{
-      const hostname=String(ctx.settings.get('tailHost')||'').trim().toLowerCase();
-      return /^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(hostname)?hostname:'';
-    };
     const files=new Map([...assets.keys()].map(path=>[path,path.endsWith('.png')?Buffer.from(readFileSync(new URL('.'+path.replace('.png','.b64'),import.meta.url),'utf8'),'base64'):readFileSync(new URL('.'+(path==='/'?'/index.html':path),import.meta.url))]));
-    const issue=async(phone=false)=>{
-      const code=String(randomInt(10000000,100000000));
-      pairing={code,origin:phone?phoneOrigin:remote()?'https://'+remote():'http://'+local,until:Date.now()+120000,tries:5};
-      await ctx.ui.confirm({title:'Pair Pocketwerk',message:`Open ${phone?phoneOrigin+' on your Pixel with WireGuard on':remote()?'https://'+remote():'http://'+local+' on this Mac'}\n\nEnter ${code} within two minutes. Only enter this code on your own device.`,confirmLabel:'Close'});
-    };
-    ctx.ui.registerCommand({id:'pair',title:'Pair Pocketwerk',icon:'smartphone',run:()=>issue(false)});
     ctx.ui.registerPanel({id:'control',title:'Pocketwerk',icon:'smartphone',when:'always',surfaces:['thread','bot'],htmlFile:'panel.html'});
-    ctx.rpc.handle('network',inspectNetwork);
     ctx.rpc.handle('control',()=>{
-      prune();
-      return {phone:phoneServer?.listening?phoneOrigin:'',lease:leaseInfo?.(),listening:!!server?.listening,local:'http://'+local,remote:remote()?'https://'+remote():'',
-        spaces:spacesFor(ctx),history:ctx.storage.get('history')!==false,
-        devices:[...devices.values()].map(({id,name,last,until,origin})=>({id,name,last,until,origin})),
-        expires:pairing?.until||0};
+      prune();return {config,phone:phoneServer?.listening?phoneOrigin:'',spaces:spacesFor(ctx),
+        addresses:{Tailscale:addresses('Tailscale'),WireGuard:addresses('WireGuard')},
+        devices:[...devices.values()].map(({id,name,last})=>({id,name,last})),expires:pairing?.until||0};
     });
     ctx.rpc.handle('pairDevice',async payload=>{
-      if(phoneServer?.listening){
-        if(!await ctx.ui.confirm({title:'Pair your Pixel?',message:'Until revoked or inactive for 30 days, this browser can access enabled workspaces and all bot chats, send tasks and attachments, decide supported approvals, refresh only the Pocketwerk rule and turn off phone access. Tasks use your Mac permissions. Only pair your own Pixel over WireGuard.',confirmLabel:payload?.manual?'Show pairing code':'Show QR code'}))return {};
-        if(!phoneServer?.listening)return {};
-        if(payload?.manual){await issue(true);return {manual:true}}
-        const code=randomBytes(24).toString('hex');
-        pairing={code,origin:phoneOrigin,until:Date.now()+120000,tries:5};
-        return {link:phoneOrigin+'/#pair='+code,expires:pairing.until};
-      }
-      const host=remote();
-      if(!host){await issue();return {manual:true}}
-      const net=await inspectNetwork();
-      if(!net.served||net.public||net.name!==host)throw Error('Verify private Serve and the hostname before pairing.');
-      if(!await ctx.ui.confirm({title:'Create a Pocketwerk QR code?',message:'Only scan this with your own phone. It grants read access to the enabled workspaces for 24 hours.',confirmLabel:'Create QR'}))return {};
-      if(host!==remote())return {};
-      const code=randomBytes(24).toString('hex');
-      pairing={code,origin:'https://'+host,until:Date.now()+120000,tries:5};
-      return {link:pairing.origin+'/#pair='+code};
+      const current=phoneServer;
+      if(!current?.listening||!config)return {};
+      if(!await ctx.ui.confirm({title:'Pair your phone?',message:'Only scan on your own phone. Trust lasts until revoked or inactive for 30 days. '+(config.full?'Includes messaging, attachments, all bots and supported approvals.':'Read-only thread history.'),confirmLabel:'Pair'}))return {};
+      if(current!==phoneServer||!current.listening)return {};
+      const code=payload?.manual?String(randomInt(10000000,100000000)):randomBytes(24).toString('hex');
+      pairing={code,origin:phoneOrigin,until:Date.now()+120000,tries:5};
+      if(payload?.manual){await ctx.ui.confirm({title:'Open '+phoneOrigin,message:'Enter '+code+' within two minutes.',confirmLabel:'Close'});return {manual:true}}
+      return {link:phoneOrigin+'/#pair='+code,expires:pairing.until};
     });
     ctx.rpc.handle('disconnect',payload=>{
       if(payload?.all===true)reset();else if(payload?.cancel===true)pairing=undefined;
@@ -585,13 +613,8 @@ export default {
       return {ok:true};
     });
     ctx.ui.registerCommand({id:'revoke',title:'Disconnect Pocketwerk',icon:'unlink',run:()=>{reset();ctx.ui.notify({title:'Pocketwerk disconnected'})}});
-    ctx.settings.onChange(()=>{pairing=undefined;for(const [k,d] of devices)if(d.origin!==phoneOrigin)devices.delete(k)});
     ctx.workspace.onEnabledChange(()=>{pairing=undefined;prune()});
-    ctx.rpc.handle('status',payload=>{
-      prune();const {spaces,threads}=snapshot(ctx);
-      return {queueConnected,previewCount:payload?.threadId&&queueAllowed(ctx,payload.threadId)?conversation(ctx,payload.threadId).messages.filter(m=>m.page).length:undefined,listening:server?.listening,spaces:spaces.length,threads:threads.length,paired:devices.size>0,privateHostConfigured:!!remote(),pixel:!!phoneServer?.listening,bots:ctx.bots.all().length};
-    });
-    const handle=async(req,res)=>{
+    const handle=async(req,res,listener)=>{
       res.setHeader('Cache-Control','no-store');
       res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; frame-src 'self' https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
       res.setHeader('X-Content-Type-Options','nosniff');
@@ -599,10 +622,8 @@ export default {
       function send(status,data={}){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
       try{
         const host=req.headers.host;
-        const secure=!!remote()&&host===remote();
-        const phone=req.socket.localAddress==='10.77.38.1';
-        if(phone?(host!==phoneHost||!pixelSocket(req.socket)||ctx.storage.get('phoneOff')):(!secure&&host!==local))return send(403);
-        const origin=(secure?'https://':'http://')+host;
+        if(!allowed(req.socket)||host!==phoneHost)return send(403);
+        const origin=phoneOrigin;
         if(req.method==='GET'&&(req.url==='/preview-frame.html'||/^[/]preview-frame[/][a-zA-Z0-9%_.-]+[.]html?$/.test(req.url))){
           res.setHeader('Content-Security-Policy',"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data: blob:; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'");
           res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(files.get('/preview-frame.html'));
@@ -611,25 +632,23 @@ export default {
           res.writeHead(200,{'Content-Type':assets.get(req.url)});return res.end(files.get(req.url));
         }
         if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return send(403);
-        if(phone){
-          if(!req.url.startsWith('/trusted/'))return send(401);
-          req.url=req.url.slice('/trusted'.length);
-        }
-        const raw=phone?req.headers.cookie?.split(/; */).find(x=>x.startsWith('pw-trust='))?.slice(9):undefined;
+        if(!req.url.startsWith('/trusted/'))return send(401);
+        req.url=req.url.slice('/trusted'.length);
+        const raw=req.headers.cookie?.split(/; */).find(x=>x.startsWith('pw-trust='))?.slice(9);
         const key=raw&&/^[a-f0-9]{64}$/.test(raw)?fingerprint(raw):undefined;
-        const limit=phone&&req.url==='/act'?4500000:512;
+        const limit=config.full&&req.url==='/act'?4500000:512;
         if(limit>512&&devices.get(key)?.origin!==phoneOrigin)return send(401);
         let body='';req.setEncoding('utf8');
         for await(const chunk of req){body+=chunk;if(body.length>limit)return send(413)}
         const input=JSON.parse(body);
-        const cookie=secure?'__Host-pocketwerk':'pocketwerk';
+        if(listener!==phoneServer||!allowed(req.socket))return send(403);
         prune();
         if(req.url==='/pair'){ 
           if(!pairing||(pairing.origin&&pairing.origin!==origin)||Date.now()>pairing.until||pairing.tries--<=0||input.code!==pairing.code)return send(401);
           pairing=undefined;
           const name=(req.headers['user-agent']||'').match(/iPhone|iPad|Android|Macintosh|Windows|Linux/)?.[0]||'Browser';
-          const session={answered:new Set(),name:phone?'Pixel':name,id:randomBytes(12).toString('hex'),last:Date.now(),token:randomBytes(32).toString('hex'),origin,until:Date.now()+86400000};
-          if(phone){
+          const session={answered:new Set(),name,id:randomBytes(12).toString('hex'),last:Date.now(),token:randomBytes(32).toString('hex'),origin,until:Date.now()+86400000};
+          {
             const secret=session.token;
             session.token=fingerprint(secret);
             session.until=session.last+trustSeconds*1000;
@@ -638,26 +657,23 @@ export default {
             saveTrusted();rememberCookie(res,secret,trustSeconds);
             return send(200);
           }
-          devices.set(session.token,session);
-          res.setHeader('Set-Cookie',`${cookie}=${session.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${secure?'; Secure':''}`);
-          return send(200);
         }
-        const session=devices.get(phone?key:req.headers.cookie?.split(/; */).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1));
+        const session=devices.get(key);
         if(!session||session.origin!==origin||session.until<Date.now())return send(401);
         if(req.url==='/logout'){
           devices.delete(session.token);
           for(const viewer of viewers)if(viewer.session===session)viewer.stop();
-          if(phone){saveTrusted();rememberCookie(res,'',0)}
+          saveTrusted();rememberCookie(res,'',0)
           return send(200);
         }
         session.last=Date.now();
-        if(phone&&session.last+trustSeconds*1000-session.until>=60000){
+        if(session.last+trustSeconds*1000-session.until>=60000){
           session.until=session.last+trustSeconds*1000;
           saveTrusted();rememberCookie(res,raw,trustSeconds);
         }
-        const data=phone?mobileSnapshot(ctx):snapshot(ctx);
-        if(phone&&req.url==='/act')return await act(ctx,input,session,data,send,fn=>res.once('finish',fn));
-        if(phone&&['/chat','/stream','/queuedPreview','/page'].includes(req.url)&&[...data.threads,...data.bots].some(t=>t.id===input.id)){
+        const data=config.full?mobileSnapshot(ctx):snapshot(ctx);
+        if(config.full&&req.url==='/act')return await act(ctx,input,session,data,send,fn=>res.once('finish',fn));
+        if(config.full&&['/chat','/stream','/queuedPreview','/page'].includes(req.url)&&[...data.threads,...data.bots].some(t=>t.id===input.id)){
           if(req.url==='/page')return servePage(ctx,input,send);
           if(req.url==='/queuedPreview')return queuedPreview(ctx,input.id,input.ref,send);
           if(req.url==='/stream')return liveChat(ctx,input.id,session,res);
@@ -668,11 +684,9 @@ export default {
         send(404);
       }catch{send(400)}
     };
-    server=createServer(handle);
-    server.requestTimeout=10000;
-    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(43871,'127.0.0.1',()=>resolve(undefined))});
-    stopRenewal=startRenewal(ctx);
     startPhone(ctx,handle);
+    homeRouter=ctx.secrets?.get('EE_HOME_GATEWAY');
+    if(typeof homeRouter==='string'&&/^(?:[a-f0-9]{1,2}:){5}[a-f0-9]{1,2}$/.test(homeRouter))stopRenewal=startRenewal(ctx);
   },
-  onStop(){stopQueues?.();for(const v of viewers)v.stop();stopPhone?.();stopRenewal?.();pairing=undefined;devices.clear();server?.close();server?.closeAllConnections()}
+  onStop(){stopRenewal?.();stopSetup?.();stopQueues?.();for(const v of viewers)v.stop();stopPhone?.();pairing=undefined;devices.clear();}
 };

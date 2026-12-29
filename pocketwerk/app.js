@@ -47,13 +47,13 @@ window.addEventListener('popstate',()=>{
 const button=(name,key,cls='')=>'<button data-key="'+key+'" class="'+cls+'">'+name+'</button>';
 function header(){ $('header').innerHTML='<span class="flex">'+svg(13)+'pocketwerk</span><small>'+(data?.mobile?'Private':data?'Read only':'')+'</small>'+toggle()+(data?button(svg(glyphs.length-1),'settings'):'') }
 async function api(route,body={}){
- const response=await fetch((location.hostname==='10.77.38.1'?'/trusted/':'/')+route,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const response=await fetch('/trusted/'+route,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  if(!response.ok)throw Error(String(response.status));return response.json();
 }
 function lock(reason=''){
  endChat();
  requests=[];data=null;messages=[];selected=query=project=build='';tab='Pocket';folded.clear();header();nav.hidden=true;nav.innerHTML='';
- main.innerHTML='<section class="hero"><h1>Pair with<br>your Mac.</h1>'+artwork.peek+'</section><p>'+(location.hostname==='10.77.38.1'?'With WireGuard on, scan the QR in your Mac’s Pocketwerk sidebar using your Pixel Camera. Or choose <b>Use a code</b> on the Mac.':'In Werk, press ⌘K and choose <b>Pair Pocketwerk</b>.')+'</p><form id="pair-form"><input required aria-label="Pairing code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8-digit code"><button class="primary">Pair device</button></form><p role="alert">'+reason+'</p>';
+ main.innerHTML='<section class="hero"><h1>Pair with<br>your Mac.</h1>'+artwork.peek+'</section><p>'+'Turn on your VPN and scan the QR in the Pocketwerk sidebar, or choose Use a code.</p><form id="pair-form"><input required aria-label="Pairing code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8-digit code"><button class="primary">Pair device</button></form><p role="alert">'+reason+'</p>';
  $('form').onsubmit=async e=>{e.preventDefault();$('form button').disabled=true;try{await api('pair',{code:$('input').value});readRoute();await refresh()}catch{lock('Check the code or generate a new one on your Mac.')}};
 }
 function task(t){
@@ -79,7 +79,7 @@ function composer(create=false){
 
 function connection(){
  const l=data.lease;
- return '<h1>Settings</h1><section class="card"><b>'+(data.mobile?'Pixel · WireGuard':'Read only')+'</b><p>'+data.spaces.length+' workspaces · '+(data.mobile?'Trusted in this browser until revoked or inactive for 30 days.':'Read-only access for up to 24 hours.')+'</p>'+(l?'<p>EE forwarding: '+esc(l.state)+'<br>Automatic renewal '+(l.enabled?'on':'paused')+(l.expires?'<br>Expires '+esc(new Date(l.expires).toLocaleString()):'')+'</p>'+(l.enabled?button('Refresh Pocketwerk rule','renew','back'):'')+button('Disable phone access','disable','back'):'')+'</section>'+button('Disconnect this device','logout','primary');
+ return '<h1>Settings</h1><section class="card"><b>'+(data.mobile?'Full access':'Read only')+'</b><p>'+data.spaces.length+' workspaces · '+(data.mobile?'Trusted in this browser until revoked or inactive for 30 days.':'Read-only access. Trust expires after 30 inactive days.')+'</p>'+(l?'<p>EE forwarding: '+esc(l.state)+'<br>Automatic renewal '+(l.enabled?'on':'paused')+(l.expires?'<br>Expires '+esc(new Date(l.expires).toLocaleString()):'')+'</p>'+(l.enabled?button('Refresh Pocketwerk rule','renew','back'):'')+button('Disable phone access','disable','back'):'')+'</section>'+button('Disconnect this device','logout','primary');
 }
 function fromFile(file){return new Promise((resolve,reject)=>{
  if(!file)return resolve();
@@ -145,7 +145,7 @@ async function refresh(auto=false){const run=++seq;try{
  if(!next.mobile&&['New','Bots','Review'].includes(tab))tab='Pocket';
  if(build&&!chat.gallery?.some(p=>p.key===build))build='';
  saveRoute(true);messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(build)pageViewer(build);
- }catch(e){if(run===seq){if(e.message==='401'||!data)lock(e.message==='401'?'':'Cannot reach Werk. Check WireGuard and reload.');else notice('Offline · retrying')}}}
+ }catch(e){if(run===seq){if(e.message==='401'||!data)lock(e.message==='401'?'':'Cannot reach Werk. Check your VPN and reload.');else notice('Offline · retrying')}}}
 document.onclick=async e=>{
  if(e.target.closest('#theme')){root.dataset.colorMode=root.dataset.colorMode==='dark'?'light':'dark';if(chatId)$('.chatTop #theme').outerHTML=toggle();else header();return}
  const k=e.target.closest('[data-key]')?.dataset.key;if(!k||!data||busy)return;
@@ -157,7 +157,7 @@ document.onclick=async e=>{
  }
  if(($('#send textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))return;
  if(k==='renew'||k==='disable'){
-   if(!confirm(k==='renew'?'Refresh only the Pocketwerk UDP 51822 rule?':'Turn off Pixel access until you re-enable it on the Mac? WireGuard stays on.'))return;
+   if(!confirm(k==='renew'?'Refresh only the Pocketwerk UDP 51822 rule?':'Turn off phone access until you re-enable it on the Mac? Your VPN stays on.'))return;
    return perform(async()=>{if(k==='disable'){await api('act',{kind:'disable',confirm:true});lock('Phone access disabled.')}else{await api('act',{kind:'refresh'});await refresh()}});
  }
  if(k==='logout'){++seq;try{await api('logout');lock();saveRoute(true)}catch{lock('Disconnect on your Mac to revoke this session.')}return}
@@ -176,7 +176,7 @@ document.onclick=async e=>{
  scrollTo(0,selected&&!requests.length?document.body.scrollHeight:0);
 };
 const qr=location.hash.match(/^#pair=([0-9a-f]{48})$/);
-window.addEventListener('DOMContentLoaded',()=>{if(qr){history.replaceState(null,'','/');api('pair',{code:qr[1]}).then(refresh).catch(async()=>{await refresh();if(!data)lock('Could not pair. Check WireGuard and scan a fresh QR.')})}else{readRoute();refresh()}});
+window.addEventListener('DOMContentLoaded',()=>{if(qr){history.replaceState(null,'','/');api('pair',{code:qr[1]}).then(refresh).catch(async()=>{await refresh();if(!data)lock('Could not pair. Check your VPN and scan a fresh QR.')})}else{readRoute();refresh()}});
 function poll(){if((!chatId||!data?.mobile)&&!busy&&data&&!document.hidden&&!['settings','New'].includes(tab)&&!$('input:focus,textarea:focus')&&!$('textarea')?.value&&!$('input[type=file]')?.value)refresh(true)}
 setInterval(poll,7000);
 document.addEventListener('visibilitychange',poll);
