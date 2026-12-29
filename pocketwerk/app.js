@@ -46,7 +46,7 @@ window.addEventListener('popstate',()=>{
  endChat();query='';refresh();scrollTo(0,0);
 });
 const button=(name,key,cls='')=>'<button data-key="'+key+'" class="'+cls+'">'+name+'</button>';
-function header(){ $('header').innerHTML='<span class="flex">'+(tab==='Pocket'?homeMark+'<span class="homeWord"><i>pocket</i><span>werk</span></span>':svg(13)+'pocketwerk')+'</span><small>'+(data?.mobile?'Private':data?'Read only':'')+'</small>'+toggle()+(data?button(svg(glyphs.length-1),'settings'):'') }
+function header(){ $('header').innerHTML='<span class="flex">'+(tab==='Pocket'?'<span class="homeWord"><i><span class="markAnchor">'+homeMark+'</span>pocket</i><span>werk</span></span>':svg(13)+'pocketwerk')+'</span><small>'+(data?.mobile?'Private':data?'Read only':'')+'</small>'+toggle()+(data?button(svg(glyphs.length-1),'settings'):'') }
 let paused=false,retryTimer,checking=false;
 const veil=document.createElement('dialog');
 veil.id='connectionPause';veil.setAttribute('aria-labelledby','pauseTitle');
