@@ -1,0 +1,12 @@
+.DS_Store
+.env*
+*.pem
+*.key
+*.log
+*.db*
+*.sqlite*
+node_modules/
+__pycache__/
+.cache/
+state/
+secrets/

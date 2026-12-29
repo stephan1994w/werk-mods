@@ -1,0 +1,13 @@
+{
+  "id": "thread-groups",
+  "name": "Thread Groups",
+  "description": "Group, reorder and organise threads within a project. Layout is saved per project.",
+  "icon": "folder",
+  "group": "Workspace",
+  "host": "host.ts",
+  "permissions": [
+    "ui.slots",
+    "workspace.read",
+    "threads.events"
+  ]
+}

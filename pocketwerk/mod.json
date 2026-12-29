@@ -1,0 +1,6 @@
+{
+  "id":"pocketwerk", "name":"Pocketwerk", "icon":"smartphone", "host":"host.ts",
+  "description":"Private Pixel companion. Pair over WireGuard in the Pocketwerk sidebar.",
+  "permissions":["ui.slots","workspace.read","threads.events","network","threads.deliver","threads.create","threads.approvals","threads.attachments","bots.read"],
+  "settings":[{"key":"tailHost","label":"Private Tailscale Serve hostname (name.tailnet.ts.net, no https://)","type":"string","default":""}]
+}

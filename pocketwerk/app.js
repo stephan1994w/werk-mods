@@ -1,0 +1,182 @@
+const glyphs=["\n  <path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" />\n  <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />\n","\n  <path d=\"M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z\" />\n  <path d=\"M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1\" />\n","\n  <path d=\"M12 8V4H8\" />\n  <rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\" />\n  <path d=\"M2 14h2\" />\n  <path d=\"M20 14h2\" />\n  <path d=\"M15 13v2\" />\n  <path d=\"M9 13v2\" />\n","\n  <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M9 21V9\" />\n","\n  <path d=\"M12 18V5\" />\n  <path d=\"M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4\" />\n  <path d=\"M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294\" />\n  <path d=\"M17.996 5.125a4 4 0 0 1 2.526 5.77\" />\n  <path d=\"M18 18a4 4 0 0 0 2-7.465\" />\n  <path d=\"M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517\" />\n  <path d=\"M6 18a4 4 0 0 1-2-7.465\" />\n  <path d=\"M6.004 5.125a4 4 0 0 0-2.526 5.77\" />\n","\n  <path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\" />\n","\n  <circle cx=\"12\" cy=\"12\" r=\"4\" />\n  <path d=\"M12 2v2\" />\n  <path d=\"M12 20v2\" />\n  <path d=\"m4.93 4.93 1.41 1.41\" />\n  <path d=\"m17.66 17.66 1.41 1.41\" />\n  <path d=\"M2 12h2\" />\n  <path d=\"M20 12h2\" />\n  <path d=\"m6.34 17.66-1.41 1.41\" />\n  <path d=\"m19.07 4.93-1.41 1.41\" />\n","\n  <path d=\"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16\" />\n  <rect width=\"20\" height=\"14\" x=\"2\" y=\"6\" rx=\"2\" />\n","\n  <path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" />\n  <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />\n","\n  <path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\" />\n","\n  <path d=\"m6 9 6 6 6-6\" />\n","\n  <path d=\"M20 6 9 17l-5-5\" />\n","\n    <path d=\"M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6\" />\n    <path d=\"M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z\" />\n  ","\n    <rect x=\"3\" y=\"9\" width=\"12\" height=\"12\" rx=\"2.5\" />\n    <path d=\"M6 9v-.5A2.5 2.5 0 0 1 8.5 6h7A2.5 2.5 0 0 1 18 8.5v7a2.5 2.5 0 0 1-2.5 2.5H15\" />\n    <path d=\"M9 6v-.5A2.5 2.5 0 0 1 11.5 3h7A2.5 2.5 0 0 1 21 5.5v7a2.5 2.5 0 0 1-2.5 2.5H18\" />\n  "];
+const svg=i=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+glyphs[i]+'</svg>';
+const root=document.documentElement;root.dataset.theme='n8n';root.dataset.colorMode=location.pathname.endsWith('dark.html')?'dark':location.pathname.endsWith('threads.html')?'light':matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
+const toggle=()=>{let dark=root.dataset.colorMode==='dark';return '<button id="theme" aria-label="Switch to '+(dark?'light':'dark')+' mode">'+svg(dark?6:5)+'</button>'};
+const plane='<svg class="plane" aria-hidden="true" viewBox="0 0 150 198"><path d="M151 185C88 201 18 165 39 134C55 110 88 141 63 152C34 165 5 122 50 89" fill="none" stroke="currentColor" stroke-opacity=".58" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 6"/><g class="fold" stroke="#28212c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path fill="#efffbd" d="M9 55L136 16 93 112 62 82 41 101 44 70Z"/><path fill="#a6c751" d="M44 70L136 16 55 78 41 101Z"/><path fill="#799340" d="M41 101L55 78 72 81Z"/><path fill="#dcfa83" d="M55 78L136 16 93 112Z"/><path fill="none" stroke-width="3.6" d="M84 70l-2 5m19 1-2 5"/><path fill="none" d="M86 81q2 8 9 3"/></g></svg>';
+glyphs.push("\n  <path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />\n");
+const face='<path d="M-10 -5v6M10 -5v6" stroke-width="4"/><path d="M-5 6q5 7 10 0" fill="none"/>';
+const drawing=body=>'<svg class="plane" aria-hidden="true" viewBox="0 0 150 198"><g stroke="#28212c" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.8" fill="#dcfa83">'+body+'</g></svg>';
+const gear=drawing('<g transform="translate(78 96)"><g class="gear"><path d="'+Array.from({length:8},(_,i)=>[[-22.5,43],[-13,43],[-9,56],[9,56],[13,43]].map(([a,r],j)=>{let t=(a+45*i)*Math.PI/180;return (i||j?'L':'M')+(Math.cos(t)*r).toFixed(1)+' '+(Math.sin(t)*r).toFixed(1)}).join('')).join('')+'Z"/><circle r="31" fill="#f4ffd3"/></g>'+face+'</g><path stroke="currentColor" fill="none" d="M19 66q5-12 17-20M25 49l-6 7M137 125q-6 12-16 19"/>');
+const knot='M146 158C79 183 7 91 42 56S135 125 87 144S8 80 54 83S122 151 124 90S64 36 65 103S14 156 12 128';
+const tangled=drawing('<g fill="none" class="tangle"><path stroke-width="14" d="'+knot+'"/><path stroke="#dcfa83" stroke-width="8" d="'+knot+'"/><path stroke="currentColor" d="M23 46l-9-6M34 34l-5-12M46 30l3-9"/></g>');
+const moon=drawing('<g class="fold"><path d="M88 39A58 58 0 1 0 135 123Q56 128 88 39Z"/><path fill="none" d="M34 94q4 7 10 0m13 4q4 7 10 0m-22 9q4 4 8 1"/><path fill="#fff7cc" d="M114 44l4 15 14 4-14 4-4 14-4-14-14-4 14-4Z"/></g><path stroke="currentColor" fill="none" d="M84 95h8l-8 9h8m6-21h10l-10 11h10"/>');
+const artwork={peek:'<svg aria-hidden="true" viewBox="0 0 60 65"><g stroke="#282029" stroke-width="2" stroke-linejoin="round"><g class="pal" fill="#ddf78b"><path d="M10 39Q6 0 14 4L24 15Q30 13 36 15L46 3Q54 0 50 39Z"/><g class="eyes" fill="#282029" stroke="none"><ellipse cx="23" cy="23" rx="1.8" ry="3.6"/><ellipse cx="37" cy="23" rx="1.8" ry="3.6"/></g><path d="M26 27Q30 32 34 27" fill="none"/></g><path fill="#ff93b4" d="M4 33H56V54Q56 57 52 58L30 64 8 58Q4 57 4 54Z"/><path stroke-dasharray="2 2" stroke-width="1" fill="none" d="M8 38V54L30 60 52 54V38"/><g fill="#ddf78b"><rect x="11" y="30" width="10" height="8" rx="4"/><rect x="39" y="30" width="10" height="8" rx="4"/></g></g></svg>'};
+const composeButton='<button class="new peek" aria-label="New thread" data-go="n">'+artwork.peek+'<span>New</span></button>';
+
+const $=s=>document.querySelector(s), main=$('main'),nav=$('nav');
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+let data,tab='Pocket',selected='',messages=[],query='',seq=0;
+const folded=new Set();
+const sections=['Pocket','Running','Threads','New','Bots','Review','settings'];
+let project='',build='';
+function route(){
+ const params=new URLSearchParams();if(project)params.set('workspace',project);if(selected)params.set('thread',selected);if(build&&selected)params.set('preview',build);
+ return '#/'+tab.toLowerCase()+(params.size?'?'+params:'');
+}
+function saveRoute(replace=false){
+ const hash=route();if(location.hash!==hash)history[replace?'replaceState':'pushState'](null,'',hash);
+}
+function readRoute(){
+ const [path,search]=location.hash.slice(2).split('?'),params=new URLSearchParams(search);
+ tab=sections.find(s=>s.toLowerCase()===path)||'Pocket';
+ project=tab==='Threads'?params.get('workspace')||'':'';
+ selected=['New','settings'].includes(tab)?'':params.get('thread')||'';
+ build=selected?params.get('preview')||'':'';
+}
+window.addEventListener('popstate',()=>{
+ const old=route(),oldTab=tab,oldId=selected,oldProject=project,oldBuild=build;readRoute();
+ if(old===route()||!data)return;
+ if(oldId&&oldId===selected&&oldTab===tab&&oldProject===project){
+  $('.pageViewer[open]')?.close();if(build)pageViewer(build);return
+ }
+ if(busy||(($('main textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))){
+  tab=oldTab;selected=oldId;project=oldProject;build=oldBuild;saveRoute();return
+ }
+ endChat();query='';refresh();scrollTo(0,0);
+});
+const button=(name,key,cls='')=>'<button data-key="'+key+'" class="'+cls+'">'+name+'</button>';
+function header(){ $('header').innerHTML='<span class="flex">'+svg(13)+'pocketwerk</span><small>'+(data?.mobile?'Private':data?'Read only':'')+'</small>'+toggle()+(data?button(svg(glyphs.length-1),'settings'):'') }
+async function api(route,body={}){
+ const response=await fetch((location.hostname==='10.77.38.1'?'/trusted/':'/')+route,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(!response.ok)throw Error(String(response.status));return response.json();
+}
+function lock(reason=''){
+ endChat();
+ requests=[];data=null;messages=[];selected=query=project=build='';tab='Pocket';folded.clear();header();nav.hidden=true;nav.innerHTML='';
+ main.innerHTML='<section class="hero"><h1>Pair with<br>your Mac.</h1>'+artwork.peek+'</section><p>'+(location.hostname==='10.77.38.1'?'With WireGuard on, scan the QR in your Mac’s Pocketwerk sidebar using your Pixel Camera. Or choose <b>Use a code</b> on the Mac.':'In Werk, press ⌘K and choose <b>Pair Pocketwerk</b>.')+'</p><form id="pair-form"><input required aria-label="Pairing code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8-digit code"><button class="primary">Pair device</button></form><p role="alert">'+reason+'</p>';
+ $('form').onsubmit=async e=>{e.preventDefault();$('form button').disabled=true;try{await api('pair',{code:$('input').value});readRoute();await refresh()}catch{lock('Check the code or generate a new one on your Mac.')}};
+}
+function task(t){
+ const phase=t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',done:'M12 19l4 4 8-9',blocked:'M18 13v7m0 4v.1'}[phase];
+ const ring='<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
+ const date=new Date(t.updatedAt);
+ return button(ring+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Done',blocked:'Failed'})[phase]+'</strong> · '+(t.bot?'Bot':['Pocket','Running'].includes(tab)?esc(data.spaces.find(w=>w.id===t.workspaceId)?.name):esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})))+'</small></span>›','t'+chats().indexOf(t),'row task '+phase+'Task');
+}
+function groups(){return data.spaces.map((w,i)=>{
+ if(project&&w.id!==project)return '';
+ const rows=data.threads.filter(t=>t.workspaceId===w.id&&((t.title||'')+' '+w.name).toLowerCase().includes(query));
+ if(!rows.length&&query)return '';
+ return '<section class="workspace">'+button('<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow">'+esc(w.name)+'</span><small>'+rows.length+'</small> '+(folded.has(w.id)?'›':'⌄'),'w'+i,'flex group')+(folded.has(w.id)?'':rows.map(task).join('')||'<p>No threads yet.</p>')+'</section>'
+}).join('')||'<p>No matching workspaces or threads.</p>'}
+let requests=[],busy=false;
+const chats=()=>[...data.threads,...(data.bots||[])];
+const item=id=>chats().find(t=>t.id===id);
+const requestsFor=()=>chats().filter(t=>t.phase==='review');
+function composer(create=false){
+ return '<form id="send" class="card">'+(create?'<label>Workspace<select required id="space"><option value="">Choose a workspace</option>'+data.spaces.map((w,i)=>'<option value="'+i+'">'+esc(w.name)+'</option>').join('')+'</select></label>':'')+
+ '<textarea required aria-label="Message" maxlength="12000" rows="3" placeholder="'+(create?'What should Werk work on?':'Write a message…')+'"></textarea><label class="attach">Attach a file · up to 3 MB<input type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md"></label><button class="primary" type="submit">'+(create?'Start thread':'Send')+'</button></form>';
+}
+
+function connection(){
+ const l=data.lease;
+ return '<h1>Settings</h1><section class="card"><b>'+(data.mobile?'Pixel · WireGuard':'Read only')+'</b><p>'+data.spaces.length+' workspaces · '+(data.mobile?'Trusted in this browser until revoked or inactive for 30 days.':'Read-only access for up to 24 hours.')+'</p>'+(l?'<p>EE forwarding: '+esc(l.state)+'<br>Automatic renewal '+(l.enabled?'on':'paused')+(l.expires?'<br>Expires '+esc(new Date(l.expires).toLocaleString()):'')+'</p>'+(l.enabled?button('Refresh Pocketwerk rule','renew','back'):'')+button('Disable phone access','disable','back'):'')+'</section>'+button('Disconnect this device','logout','primary');
+}
+function fromFile(file){return new Promise((resolve,reject)=>{
+ if(!file)return resolve();
+ if(file.size>3145728||!file.size||!/[.](png|jpe?g|txt|md|pdf)$/i.test(file.name))return reject(Error('Choose a PNG, JPG, PDF, TXT or MD up to 3 MB.'));
+ const reader=new FileReader();reader.onerror=()=>reject(Error('Cannot read this file.'));reader.onload=()=>resolve({name:file.name,bytes:reader.result.split(',')[1]});reader.readAsDataURL(file);
+})}
+async function perform(action){
+ if(busy)return;busy=true;++seq;
+ try{await action()}catch(e){if(e.message==='401')lock('Session ended. Pair again.');else alert(e.message.startsWith('Choose')?e.message:'Could not confirm that action. Check Werk before retrying.')}finally{busy=false}
+}
+document.addEventListener('submit',e=>{
+ if(e.target.id!=='send')return;e.preventDefault();const form=e.target;
+ const text=form.querySelector('textarea').value.trim();if(!text)return;
+ const id=selected,workspaceId=data.spaces[$('#space')?.value]?.id;
+ perform(async()=>{
+   const file=await fromFile(form.querySelector('input[type=file]').files[0]);
+   const sent=await api('act',{kind:'message',id,workspaceId,text,file});
+   if(!id){tab='Threads';project=''}selected=sent.id;saveRoute(!id);
+   if(chatId===sent.id){form.reset();form.querySelector('textarea').rows=1;$('#filename').textContent='';bottom();await syncChat()}else await refresh();
+   if(data)notice(sent.queued?'Queued':'Sent to Werk')
+ });
+});
+function notice(text){const n=document.createElement('div');n.className='notice';n.textContent=text;document.body.append(n);setTimeout(()=>n.remove(),3000)}
+function draw(chat={}){
+ endChat();
+ header();nav.hidden=false;
+ const dest=(t,i)=>button(svg(i)+t,t,tab===t?'active':'');
+ nav.innerHTML=dest('Pocket',0)+dest('Threads',1)+(data.mobile?button(artwork.peek+'<span>New</span>','New','new peek')+dest('Bots',2)+dest('Review',11):button(artwork.peek+'<span>Sync</span>','sync','new peek'));
+ if(tab==='settings'){main.innerHTML=connection();return}
+ if(tab==='New'){main.innerHTML='<h1>New thread</h1>'+composer(true);return}
+ if(selected){const t=item(selected);if(t){enterChat(t,chat);return}selected=''}
+ if(tab==='Bots'||tab==='Review'){
+  const rows=tab==='Bots'?data.bots:requestsFor();
+  main.innerHTML='<h1>'+tab+'</h1>'+(rows.map(task).join('')||'<p>'+(tab==='Bots'?'No bots in Werk.':'Nothing waiting for a decision.')+'</p>');return
+ }
+ if(tab==='Pocket'||tab==='Running'){
+  const running=data.threads.filter(t=>t.running).sort((a,b)=>Number(b.phase==='review')-Number(a.phase==='review'));
+  const list=rows=>rows.length?'<section class="workspace activityList">'+rows.map(task).join('')+'</section>':'';
+  if(tab==='Running'){
+   main.innerHTML=button('‹ Pocket','Pocket','pocketBack')+'<h1>Running · '+running.length+'</h1>'+(list(running)||'<p>No threads running.</p>');return
+  }
+  const projects=data.spaces.map((w,i)=>{
+   const rows=data.threads.filter(t=>t.workspaceId===w.id),done=rows.filter(t=>t.phase==='done').length;
+   return button('<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow"><b>'+esc(w.name)+'</b><small>'+done+' done · '+(rows.length-done)+' open</small></span>›','project:'+i,'row projectStat');
+  }).join('');
+  const recent=data.threads.filter(t=>!t.running).slice(0,3);
+  main.innerHTML=button((running.length?gear:moon)+'<span><b>'+(running.length?running.length+' running':'All quiet')+'</b><small>'+(running.length?'View running threads ›':'No threads running')+'</small></span>','Running','pulseHead')+list(running)+
+   (recent.length?'<h2>Recent'+button('All threads ›','Threads')+'</h2>'+list(recent):'')+
+   '<h2>Workspaces</h2><section class="workspace">'+projects+'</section>';return
+ }
+ main.innerHTML=(project?button('‹ All threads','Threads','pocketBack'):'')+'<h1>'+esc(data.spaces.find(w=>w.id===project)?.name||'Threads')+'</h1><input type="search" placeholder="Search threads and workspaces" aria-label="Search">';
+ main.innerHTML+='<div id="groups">'+groups()+'</div>';
+ if($('input')){$('input').value=query;$('input').oninput=e=>{query=e.target.value.toLowerCase();$('#groups').innerHTML=groups()}}
+}
+async function refresh(auto=false){const run=++seq;try{
+ const next=await api('snapshot');if(run!==seq)return;
+ next.threads.sort((a,b)=>Number(b.running)-Number(a.running)||new Date(b.updatedAt)-new Date(a.updatedAt));
+ const thread=selected&&[...next.threads,...(next.bots||[])].some(t=>t.id===selected);
+ const chat=thread?(next.mobile?await api('chat',{id:selected}):{messages:await api('thread',{id:selected})}):{};
+ if(run!==seq||(auto&&($('textarea:focus,input:focus')||$('textarea')?.value||$('input[type=file]')?.value)))return;data=next;
+ if(!thread){selected='';build=''}
+ if(project&&!next.spaces.some(w=>w.id===project))project='';
+ if(!next.mobile&&['New','Bots','Review'].includes(tab))tab='Pocket';
+ if(build&&!chat.gallery?.some(p=>p.key===build))build='';
+ saveRoute(true);messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(build)pageViewer(build);
+ }catch(e){if(run===seq){if(e.message==='401'||!data)lock(e.message==='401'?'':'Cannot reach Werk. Check WireGuard and reload.');else notice('Offline · retrying')}}}
+document.onclick=async e=>{
+ if(e.target.closest('#theme')){root.dataset.colorMode=root.dataset.colorMode==='dark'?'light':'dark';if(chatId)$('.chatTop #theme').outerHTML=toggle();else header();return}
+ const k=e.target.closest('[data-key]')?.dataset.key;if(!k||!data||busy)return;
+ 
+ if(k.startsWith('approve:')||k.startsWith('deny:')){
+   const [decision,i]=k.split(':'),req=requests[i];
+   if(!req?.mobile||!confirm((decision==='approve'?'Approve once':'Decline')+' in '+item(selected).title+'?'))return;
+   return perform(async()=>{await api('act',{kind:'decision',decision,id:selected,requestId:req.requestId,detail:req.detail});await syncChat()});
+ }
+ if(($('#send textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))return;
+ if(k==='renew'||k==='disable'){
+   if(!confirm(k==='renew'?'Refresh only the Pocketwerk UDP 51822 rule?':'Turn off Pixel access until you re-enable it on the Mac? WireGuard stays on.'))return;
+   return perform(async()=>{if(k==='disable'){await api('act',{kind:'disable',confirm:true});lock('Phone access disabled.')}else{await api('act',{kind:'refresh'});await refresh()}});
+ }
+ if(k==='logout'){++seq;try{await api('logout');lock();saveRoute(true)}catch{lock('Disconnect on your Mac to revoke this session.')}return}
+ if(k==='sync'){await refresh();return}
+ if(k.startsWith('w')){const id=data.spaces[+k.slice(1)].id;folded.has(id)?folded.delete(id):folded.add(id);draw();return}
+ ++seq;build='';
+ if(k.startsWith('t')){selected=chats()[+k.slice(1)].id;saveRoute();await refresh()}
+ else{
+  selected='';messages=[];
+  if(k!=='back'){
+   query='';project=k.startsWith('project:')?data.spaces[Number(k.slice(8))].id:'';
+   if(project)folded.delete(project);tab=project?'Threads':k;
+  }
+  saveRoute(k==='back');if(chatId){endChat();await refresh()}else draw()
+ }
+ scrollTo(0,selected&&!requests.length?document.body.scrollHeight:0);
+};
+const qr=location.hash.match(/^#pair=([0-9a-f]{48})$/);
+window.addEventListener('DOMContentLoaded',()=>{if(qr){history.replaceState(null,'','/');api('pair',{code:qr[1]}).then(refresh).catch(async()=>{await refresh();if(!data)lock('Could not pair. Check WireGuard and scan a fresh QR.')})}else{readRoute();refresh()}});
+function poll(){if((!chatId||!data?.mobile)&&!busy&&data&&!document.hidden&&!['settings','New'].includes(tab)&&!$('input:focus,textarea:focus')&&!$('textarea')?.value&&!$('input[type=file]')?.value)refresh(true)}
+setInterval(poll,7000);
+document.addEventListener('visibilitychange',poll);

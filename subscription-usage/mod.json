@@ -1,0 +1,11 @@
+{
+  "id": "subscription-usage",
+  "name": "Subscription Usage",
+  "description": "Claude and ChatGPT subscription limits via local CodexBar. Refreshes every 10 minutes.",
+  "icon": "gauge",
+  "host": "host.ts",
+  "permissions": [
+    "ui.slots",
+    "network"
+  ]
+}

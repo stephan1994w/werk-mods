@@ -1,0 +1,235 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 var(--font-sans); color: var(--color-ink); background: var(--color-canvas); }
+  .bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; padding: 8px; background: var(--color-canvas); border-bottom: 1px solid var(--color-hairline-soft); }
+  select, input.search { flex: 1; min-width: 0; font: inherit; color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-hairline); border-radius: 6px; padding: 4px 6px; }
+  button { font: inherit; color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-hairline); border-radius: 6px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+  button:hover { background: var(--color-surface-soft); }
+  button.primary { background: var(--color-primary); color: var(--color-on-primary); border-color: transparent; }
+  .wrap { padding: 6px 8px 40px; }
+  .group { margin: 6px 0; border-radius: 8px; border: 1px solid var(--color-hairline-soft); background: var(--color-floor); }
+  .group.drop-before { box-shadow: 0 -2px 0 var(--color-accent); }
+  .group.drop-after { box-shadow: 0 2px 0 var(--color-accent); }
+  .ghead { display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: grab; user-select: none; }
+  .ghead .chev { width: 12px; color: var(--color-muted); cursor: pointer; }
+  .ghead .name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ghead .count { color: var(--color-muted); font-size: 11px; }
+  .ghead .act { visibility: hidden; border: none; background: none; padding: 0 3px; color: var(--color-muted); }
+  .ghead:hover .act { visibility: visible; }
+  .ghead input { flex: 1; font: inherit; font-weight: 600; color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-accent); border-radius: 4px; padding: 1px 4px; }
+  .list { min-height: 26px; padding: 2px 4px 6px; }
+  .list.over { background: var(--color-surface-soft); border-radius: 0 0 8px 8px; }
+  .empty { color: var(--color-muted-soft); font-size: 12px; padding: 4px 6px; }
+  .t { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; cursor: grab; }
+  .t:hover { background: var(--color-surface); }
+  .t.dragging { opacity: .4; }
+  .t.drop-before { box-shadow: inset 0 2px 0 var(--color-accent); }
+  .t.drop-after { box-shadow: inset 0 -2px 0 var(--color-accent); }
+  .t a { flex: 1; min-width: 0; color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t a:hover { text-decoration: underline; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-hairline); flex: none; }
+  .dot.run { background: var(--color-success-ink); }
+  .branch { font: 11px var(--font-mono); color: var(--color-muted); max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ungrouped { border-style: dashed; background: transparent; }
+  .ungrouped .ghead { cursor: default; }
+  .edit { display: grid; grid-template-columns: 1fr 64px; gap: 6px; padding: 0 8px 8px; }
+  .edit input { font: inherit; color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-hairline); border-radius: 4px; padding: 2px 5px; min-width: 0; }
+  .icons { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px; }
+  .icons button { padding: 2px 5px; font-size: 11px; }
+  .icons button.on { border-color: var(--color-accent); background: var(--color-surface-soft); }
+  .tag { font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px; background: var(--color-surface-soft); color: var(--color-muted); }
+  .tag.good { background: var(--color-success-soft); color: var(--color-success-ink); }
+  .tag.warn { background: var(--color-warning-soft); color: var(--color-warning-ink); }
+  .tag.bad { background: var(--color-error-soft); color: var(--color-error-ink); }
+  .tones { grid-column: 1 / -1; display: flex; gap: 4px; align-items: center; font-size: 11px; color: var(--color-muted); }
+  .tones button { padding: 2px 6px; font-size: 11px; }
+  .tones button.on { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .msg { padding: 16px; color: var(--color-muted); }
+</style></head>
+<body>
+<div class="bar">
+  <select id="project" title="Project"></select>
+  <button class="primary" id="add" title="New group">+ Group</button>
+</div>
+<div class="bar" style="top:41px;border-bottom:none;padding-top:0">
+  <input class="search" id="q" placeholder="Filter threads…">
+</div>
+<div class="wrap" id="root"><div class="msg">Loading…</div></div>
+<script>
+const api = window.n8nWerkMod || window.n8nLoopMod;
+let S = null;            // {projects, projectId, layout, threads}
+let drag = null;         // {kind:'thread'|'group', id}
+let editing = null;      // group id being renamed
+let query = '';
+const $ = s => document.querySelector(s);
+const uid = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const autoShort = n => (String(n).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3) || 'G').toUpperCase();
+const TONE_NAMES = { good: 'Green', warn: 'Amber', bad: 'Red', neutral: 'Grey' };
+const autoTone = i => ['good', 'warn', 'bad', 'neutral'][i % 4];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function load(pid) {
+  try {
+    S = await api.rpc('getState', { projectId: pid || S?.projectId || api.context?.projectId });
+    render();
+  } catch (e) { $('#root').innerHTML = '<div class="msg">Could not load threads: ' + esc(e.message || e) + '</div>'; }
+}
+function save() { if (S?.projectId) api.rpc('saveLayout', { projectId: S.projectId, layout: S.layout }).catch(() => {}); }
+
+function removeThread(id) {
+  S.layout.ungrouped = S.layout.ungrouped.filter(x => x !== id);
+  for (const g of S.layout.groups) g.threadIds = g.threadIds.filter(x => x !== id);
+}
+function listFor(gid) { return gid === '__ungrouped' ? S.layout.ungrouped : S.layout.groups.find(g => g.id === gid).threadIds; }
+
+function threadRow(id, gid) {
+  const t = S.threads.find(x => x.id === id); if (!t) return '';
+  if (query && !t.title.toLowerCase().includes(query) && !(t.branch || '').toLowerCase().includes(query)) return '';
+  return '<div class="t" draggable="true" data-tid="' + esc(id) + '" data-gid="' + esc(gid) + '">' +
+    '<span class="dot' + (t.running ? ' run' : '') + '" title="' + (t.running ? 'Running' : 'Idle') + '"></span>' +
+    '<a href="werk://thread/' + encodeURIComponent(id) + '" target="_top" data-open="' + esc(id) + '" title="' + esc(t.title) + '">' + esc(t.title) + '</a>' +
+    (t.branch ? '<span class="branch" title="' + esc(t.branch) + '">' + esc(t.branch) + '</span>' : '') + '</div>';
+}
+
+function groupBox(g, isUngrouped) {
+  const gid = isUngrouped ? '__ungrouped' : g.id;
+  const ids = isUngrouped ? S.layout.ungrouped : g.threadIds;
+  const rows = (isUngrouped || !g.collapsed) ? ids.map(id => threadRow(id, gid)).join('') : '';
+  const head = isUngrouped
+    ? '<div class="ghead"><span class="chev"></span><span class="name" style="color:var(--color-muted)">Ungrouped</span><span class="count">' + ids.length + '</span></div>'
+    : '<div class="ghead" draggable="' + (editing === g.id ? 'false' : 'true') + '" data-ghead="' + esc(g.id) + '">' +
+        '<span class="chev" data-toggle="' + esc(g.id) + '">' + (g.collapsed ? '▸' : '▾') + '</span>' +
+        '<span class="tag" title="' + esc(g.icon || 'auto icon') + '">' + esc(g.short || autoShort(g.name)) + '</span>' +
+        '<span class="name" data-name="' + esc(g.id) + '" title="Double-click to edit">' + esc(g.name) + '</span>' +
+        '<span class="count">' + ids.length + '</span>' +
+        '<button class="act" data-edit="' + esc(g.id) + '" title="Edit name, short code and icon">✎</button>' +
+        '<button class="act" data-del="' + esc(g.id) + '" title="Delete group (threads move to Ungrouped)">✕</button>' +
+      '</div>' +
+      (editing === g.id
+        ? '<div class="edit" data-editor="' + esc(g.id) + '">' +
+            '<input data-f="name" placeholder="Name" value="' + esc(g.name) + '">' +
+            '<input data-f="short" placeholder="' + esc(autoShort(g.name)) + '" maxlength="6" title="Short code shown in the sidebar" value="' + esc(g.short || '') + '">' +
+            '<div class="icons">' + (S.icons || []).map(ic => '<button data-icon="' + esc(ic) + '" class="' + (g.icon === ic ? 'on' : '') + '">' + esc(ic) + '</button>').join('') + '</div>' +
+            '<button class="primary" data-done="' + esc(g.id) + '">Done</button>' +
+          '</div>'
+        : '');
+  const body = (isUngrouped || !g.collapsed)
+    ? '<div class="list" data-list="' + esc(gid) + '">' + (rows || '<div class="empty">' + (isUngrouped ? 'Everything is grouped' : 'Drop threads here') + '</div>') + '</div>'
+    : '';
+  return '<div class="group' + (isUngrouped ? ' ungrouped' : '') + '" data-group="' + esc(gid) + '">' + head + body + '</div>';
+}
+
+function render() {
+  const sel = $('#project');
+  sel.innerHTML = S.projects.map(p => '<option value="' + esc(p.id) + '"' + (p.id === S.projectId ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
+  if (!S.projectId) { $('#root').innerHTML = '<div class="msg">No projects yet.</div>'; return; }
+  $('#root').innerHTML = S.layout.groups.map(g => groupBox(g, false)).join('') + groupBox(null, true);
+  const inp = document.querySelector('[data-editor] [data-f="name"]');
+  if (inp && !inp.dataset.focused) { inp.focus(); inp.select(); }
+}
+
+function clearMarks() { document.querySelectorAll('.drop-before,.drop-after,.over').forEach(el => el.classList.remove('drop-before', 'drop-after', 'over')); }
+
+// ---- Events ----
+$('#project').addEventListener('change', e => load(e.target.value));
+$('#q').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); render(); });
+$('#add').addEventListener('click', () => {
+  const g = { id: uid(), name: 'New group', collapsed: false, threadIds: [] };
+  S.layout.groups.unshift(g); editing = g.id; save(); render();
+});
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.dataset.toggle) { const g = S.layout.groups.find(x => x.id === t.dataset.toggle); g.collapsed = !g.collapsed; save(); render(); }
+  else if (t.dataset.edit) { editing = editing === t.dataset.edit ? null : t.dataset.edit; render(); }
+  else if (t.dataset.icon) { const g = S.layout.groups.find(x => x.id === editing); if (g) { g.icon = g.icon === t.dataset.icon ? undefined : t.dataset.icon; save(); render(); } }
+  else if (t.dataset.tone) { const g = S.layout.groups.find(x => x.id === editing); if (g) { readEditor(); g.tone = g.tone === t.dataset.tone ? undefined : t.dataset.tone; save(); render(); } }
+  else if (t.dataset.done) { commitEdit(); }
+  else if (t.dataset.del) {
+    const g = S.layout.groups.find(x => x.id === t.dataset.del);
+    if (!confirm('Delete group "' + g.name + '"? Its threads move to Ungrouped.')) return;
+    S.layout.ungrouped = [...g.threadIds, ...S.layout.ungrouped];
+    S.layout.groups = S.layout.groups.filter(x => x !== g); save(); render();
+  }
+  else if (t.dataset.open) {
+    // Fallback in case the frame blocks the link navigation
+    try { window.top.location.href = t.getAttribute('href'); e.preventDefault(); } catch {}
+  }
+});
+document.addEventListener('dblclick', e => { if (e.target.dataset.name) { editing = e.target.dataset.name; render(); } });
+function readEditor() {
+  const box = document.querySelector('[data-editor]'); if (!box) return;
+  const g = S.layout.groups.find(x => x.id === box.dataset.editor); if (!g) return;
+  g.name = box.querySelector('[data-f="name"]').value.trim() || g.name;
+  g.short = box.querySelector('[data-f="short"]').value.trim() || undefined;
+}
+function commitEdit() { readEditor(); editing = null; save(); render(); }
+document.addEventListener('keydown', e => {
+  if (!e.target.closest?.('[data-editor]')) return;
+  if (e.key === 'Enter') commitEdit();
+  if (e.key === 'Escape') { editing = null; render(); }
+});
+document.addEventListener('change', e => { if (e.target.closest?.('[data-editor]')) { readEditor(); save(); } });
+
+// Drag & drop
+document.addEventListener('dragstart', e => {
+  const row = e.target.closest?.('[data-tid]');
+  const gh = e.target.closest?.('[data-ghead]');
+  if (row) { drag = { kind: 'thread', id: row.dataset.tid }; row.classList.add('dragging'); }
+  else if (gh) { drag = { kind: 'group', id: gh.dataset.ghead }; }
+  else return;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', drag.id);
+});
+document.addEventListener('dragend', () => { drag = null; clearMarks(); document.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); });
+
+function after(el, e) { const r = el.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; }
+
+document.addEventListener('dragover', e => {
+  if (!drag) return;
+  e.preventDefault(); clearMarks();
+  if (drag.kind === 'thread') {
+    const row = e.target.closest('[data-tid]');
+    if (row && row.dataset.tid !== drag.id) { row.classList.add(after(row, e) ? 'drop-after' : 'drop-before'); return; }
+    const box = e.target.closest('[data-group]');
+    if (box) box.querySelector('.list')?.classList.add('over') || box.classList.add('drop-after');
+  } else {
+    const box = e.target.closest('[data-group]');
+    if (box && box.dataset.group !== '__ungrouped' && box.dataset.group !== drag.id) box.classList.add(after(box, e) ? 'drop-after' : 'drop-before');
+  }
+});
+
+document.addEventListener('drop', e => {
+  if (!drag) return;
+  e.preventDefault();
+  if (drag.kind === 'thread') {
+    const row = e.target.closest('[data-tid]');
+    const box = e.target.closest('[data-group]');
+    if (!box) return;
+    const gid = box.dataset.group;
+    removeThread(drag.id);
+    const list = listFor(gid);
+    if (row && row.dataset.tid !== drag.id) {
+      const i = list.indexOf(row.dataset.tid);
+      list.splice(after(row, e) ? i + 1 : i, 0, drag.id);
+    } else {
+      list.push(drag.id);
+      const g = S.layout.groups.find(x => x.id === gid); if (g) g.collapsed = false;
+    }
+  } else {
+    const box = e.target.closest('[data-group]');
+    if (!box || box.dataset.group === drag.id) return;
+    const gs = S.layout.groups; const moving = gs.find(g => g.id === drag.id);
+    S.layout.groups = gs.filter(g => g !== moving);
+    if (box.dataset.group === '__ungrouped') S.layout.groups.push(moving);
+    else { const i = S.layout.groups.findIndex(g => g.id === box.dataset.group); S.layout.groups.splice(after(box, e) ? i + 1 : i, 0, moving); }
+  }
+  drag = null; clearMarks(); save(); render();
+});
+
+api.onEvent?.((ev) => { if (ev === 'threads-changed' && !drag && !editing) load(); });
+load();
+</script>
+</body></html>

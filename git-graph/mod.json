@@ -1,0 +1,14 @@
+{
+  "id": "git-graph",
+  "name": "Git Graph",
+  "description": "GitKraken-style commit graph of all branches, merges and remotes for the current repo, in the sidebar.",
+  "icon": "git-branch",
+  "group": "Workspace",
+  "host": "host.ts",
+  "permissions": [
+    "ui.slots",
+    "workspace.read",
+    "threads.events",
+    "network"
+  ]
+}

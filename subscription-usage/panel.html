@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:14px;color:var(--color-ink);font:13px/1.45 var(--font-sans);font-variant-numeric:tabular-nums}
+header,.row{display:flex;align-items:baseline;justify-content:space-between;gap:5px;flex-wrap:wrap}header{align-items:center;margin-bottom:14px}button,article{background:var(--color-surface);border:1px solid var(--color-hairline);border-radius:13px;padding:15px}button{font:inherit;color:inherit;cursor:pointer;padding:4px 9px;border-radius:8px;font-size:12px}button:disabled{cursor:progress;color:var(--color-muted-ink)}
+article{margin-bottom:12px}h2{font-size:15px;margin:0}small,footer,p,.remaining{font-size:12px;color:var(--color-muted-ink)}p{margin:7px 0 0}footer{margin-top:16px}section{margin:10px 0 16px}section:last-child{margin-bottom:0}.claude{--accent:#dc865e}.gpt{--accent:#25b69d}.stale{--accent:var(--color-muted-ink)}.warn{--accent:var(--color-warning-ink)}.bad{--accent:var(--color-error-ink)}aside{color:var(--accent);margin-top:6px;font-size:12px}strong{font-size:25px;letter-spacing:-.04em;font-weight:600}.minor strong{font-size:15px}.track{display:flex;height:13px;margin:5px 0 9px;border-radius:5px;overflow:hidden}.minor .track{height:7px}.used{background:var(--accent)}.left{background:color-mix(in srgb,var(--accent) 18%,var(--color-surface-soft));flex:1}.split{border-left:2px solid var(--color-surface)}.mark{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:7px}.pace{background:var(--color-success-soft);color:var(--color-success-ink);padding:2px 7px;border-radius:6px;font-size:11px}.ahead{color:var(--color-warning-ink);background:var(--color-warning-soft)}.minor{margin-top:20px}.minor h2{font-size:13px}.minor section{padding-top:10px;border-top:1px solid var(--color-hairline)}
+</style><header><b>Weekly usage · 7 days</b><button>Refresh</button></header><main></main><footer></footer>
+<script>
+const api=window.n8nWerkMod, btn=document.querySelector('button'), main=document.querySelector('main')
+function el(parent,tag,text='',cls=''){const x=document.createElement(tag);x.textContent=text;x.className=cls;parent.append(x);return x}
+const date=t=>new Date(t).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+const pct=n=>Number(n.toFixed(1))+'%'
+function draw({rows,pending}){
+  btn.disabled=pending;btn.textContent=pending?'Updating…':'Refresh';main.replaceChildren()
+  const minor=document.createElement('div');minor.className='minor';el(minor,'h2','Other limits')
+  rows.forEach((r,index)=>{
+    const theme=r.stale?'stale':index?'gpt':'claude'
+    const card=el(main,'article','',theme),head=el(card,'div','','row'),title=el(head,'h2')
+    el(title,'i','','mark');el(title,'span',r.name)
+    if(r.stale && r.at)el(card,'p','Last known · '+date(r.at))
+    if(r.error)el(card,'p','Refresh failed. Check CodexBar.')
+    if(!r.windows.some(w=>w.label==='Weekly'))el(card,'p',pending?'Checking…':'Weekly limit unavailable')
+    for(const w of r.windows){
+      const weekly=w.label==='Weekly',u=w.used,left=Math.max(0,100-u)
+      const s=el(weekly?card:minor,'section','',r.stale?'stale':u>=95?'bad':u>=80?'warn':theme)
+      if(!weekly)el(s,'b',r.name+' · '+w.label)
+      const line=el(s,'div','','row'),label=el(line,'span');el(label,'strong',pct(u));el(label,'span',' used');el(line,'span',pct(left)+' left','remaining')
+      const bar=el(s,'div','','track');bar.setAttribute('aria-hidden','true');el(bar,'div','','used').style.width=Math.min(100,u)+'%';el(bar,'div','','left'+(u>0&&left>0?' split':''))
+      if(w.reset)el(s,'small','Resets '+date(w.reset))
+      if(r.stale)continue
+      if(weekly && w.reset){
+        const week=604800000,start=w.reset-week,f=(r.at-start)/week
+        if(f>=.03 && f<=1 && u<100){
+          const ahead=u>f*100
+          const badge=el(head,'span',ahead?'Above pace':'On track',ahead?'pace ahead':'pace')
+          badge.title=pct(f*100)+' of the week elapsed · based on steady use'
+          if(ahead)el(s,'p','At this pace, limit reached by '+date(start+week*f*100/u))
+        }
+      }
+      if(u>=80){
+        const other=rows[1-index]
+        const suggest=!other.stale && other.windows.some(x=>x.label==='Weekly') && other.windows.every(x=>x.used<80)
+        el(s,'aside',(u>=100?'Limit reached':u>=95?'Nearly exhausted':u>=90?'Very low':'Running low')+(suggest?' · Consider '+other.name:''))
+      }
+    }
+  })
+  if(minor.children.length>1)main.append(minor)
+  const at=Math.max(...rows.map(r=>r.at||0))
+  document.querySelector('footer').textContent=(at?'Updated '+new Date(at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' · ':'')+'Every 10 min · CodexBar'
+}
+api.onEvent((event,data)=>{if(event==='updated')draw(data)})
+async function load(method){btn.disabled=true;btn.textContent='Updating…';try{draw(await api.rpc(method))}catch{btn.disabled=false;btn.textContent='Retry'}}
+btn.onclick=()=>load('refresh');load('usage')
+</script>
