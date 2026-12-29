@@ -268,11 +268,14 @@ function questionReply(questions,input){
 }
 // Passive host API v3 push listener. Never invoke RPC methods or forward the socket.
 const queues=new Map();
-let stopQueues,queueConnected=false;
+let refreshSpaces,stopQueues,queueConnected=false;
+// workspace.threads() omits archivedAt. Keep only visible IDs from the desktop index.
+const visibleBySpace=new Map();
+function visibleThread(t){return !t.archivedAt&&visibleBySpace.get(t.workspaceId)?.has(t.id)}
 function queueAllowed(ctx,id){
  if(ctx.storage.get('history')===false||ctx.storage.get('phoneOff'))return false;
  const spaces=new Set(spacesFor(ctx).filter(w=>w.enabled).map(w=>w.id));
- return ctx.workspace.threads().some(t=>t.id===id&&spaces.has(t.workspaceId))||ctx.bots.all().some(b=>b.threadId===id);
+ return ctx.workspace.threads().some(t=>visibleThread(t)&&t.id===id&&spaces.has(t.workspaceId))||ctx.bots.all().some(b=>b.threadId===id);
 }
 function queueUpdate(ctx,p){
  const id=p?.threadId;
@@ -293,7 +296,31 @@ function queueUpdate(ctx,p){
 function watchQueues(ctx){
  let socket,timer,closed=false;
  const connect=()=>{
-  let buffer='',hello=false,skip=false;
+  let buffer='',hello=false,skip=false,serial=0,refreshTimer;
+  const pending=new Map();
+  function request(space,offset=0,ids=new Set()){
+   const id=++serial;
+   pending.set(id,{space,offset,ids});
+   socket.write(JSON.stringify({t:'call',id,name:'listWorkspaceThreads',args:[space,{limit:200,offset}]})+'\n');
+  }
+  function refreshIndex(){
+   if(closed||!hello)return;
+   pending.clear();
+   const enabled=new Set(spacesFor(ctx).filter(w=>w.enabled).map(w=>w.id));
+   for(const space of visibleBySpace.keys())if(!enabled.has(space))visibleBySpace.delete(space);
+   for(const space of enabled)request(space);
+  }
+  refreshSpaces=refreshIndex;
+  function receiveIndex(p){
+   const page=pending.get(p.id);if(!page)return;
+   pending.delete(p.id);
+   const {space,offset,ids}=page,rows=p.value?.threads;
+   if(!Array.isArray(rows)){visibleBySpace.delete(space);return}
+   for(const row of rows)if(row.workspaceId===space&&!row.archivedAt)ids.add(row.id);
+   if(p.value.hasMore&&rows.length)return request(space,offset+rows.length,ids);
+   visibleBySpace.set(space,ids);
+   for(const v of viewers)if(!queueAllowed(ctx,v.id))v.wake();
+  }
   socket=createConnection(join(homedir(),'Library/Application Support/n8n Werk/host.sock'));
   socket.setEncoding('utf8');
   socket.on('data',chunk=>{
@@ -304,18 +331,19 @@ function watchQueues(ctx){
     if(buffer.length>4000000){skip=true;buffer=''}
     if(i===parts.length-1)break;
     const line=buffer;buffer='';if(skip){skip=false;continue}
-    if(hello&&!line.includes('"queueChanged"'))continue;
+    if(hello&&!line.includes('"queueChanged"')&&!line.includes('"appStateChanged"')&&!line.startsWith('{"t":"reply"'))continue;
     try{
-     const p=JSON.parse(line);if(p.t!=='push')continue;
-     if(!hello){hello=p.name==='hostHello'&&p.payload?.version===3;queueConnected=hello;if(!hello)return socket.destroy()}
+     const p=JSON.parse(line);if(hello&&p.t==='reply'){receiveIndex(p);continue}if(p.t!=='push')continue;
+     if(!hello){hello=p.name==='hostHello'&&p.payload?.version===3;queueConnected=hello;if(!hello)return socket.destroy();refreshIndex()}
+     else if(p.name==='appStateChanged'&&!refreshTimer)refreshTimer=setTimeout(()=>{refreshTimer=null;refreshIndex()},300);
      else if(p.name==='queueChanged')queueUpdate(ctx,p.payload);
     }catch{}
    }
   });
   socket.on('error',()=>socket.destroy());
-  socket.on('close',()=>{if(closed)return;queueConnected=false;queues.clear();for(const v of viewers)v.wake();timer=setTimeout(connect,5000)});
+  socket.on('close',()=>{hello=false;clearTimeout(refreshTimer);visibleBySpace.clear();if(closed)return;queueConnected=false;queues.clear();for(const v of viewers)v.wake();timer=setTimeout(connect,5000)});
  };
- connect();return ()=>{closed=true;clearTimeout(timer);socket?.destroy();queues.clear();queueConnected=false};
+ connect();return ()=>{closed=true;visibleBySpace.clear();clearTimeout(timer);socket?.destroy();queues.clear();queueConnected=false};
 }
 function queuedPreview(ctx,id,ref,send){
  if(!queueAllowed(ctx,id)||!ref||!/^[a-f0-9-]{36}$/i.test(id)||!queues.get(id)?.some(q=>q.files.some(f=>f.ref===ref)))return send(404);
@@ -458,7 +486,7 @@ function liveChat(ctx,id,session,res){
       if(closed)return;
       if(devices.get(session.token)!==session||session.until<=Date.now()||ctx.storage.get('phoneOff'))return stop();
       const spaces=new Set(spacesFor(ctx).filter(w=>w.enabled).map(w=>w.id));
-      if(!ctx.workspace.threads().some(t=>t.id===id&&spaces.has(t.workspaceId))&&!ctx.bots.all().some(b=>b.threadId===id))return stop();
+      if(!ctx.workspace.threads().some(t=>visibleThread(t)&&t.id===id&&spaces.has(t.workspaceId))&&!ctx.bots.all().some(b=>b.threadId===id))return stop();
       if(res.writableNeedDrain)return;
       const {messages,...meta}=conversation(ctx,id);
       const rows=messages.map(m=>JSON.stringify(m)),key=JSON.stringify(meta);
@@ -495,6 +523,10 @@ function pending(ctx,id){
 }
 function mobileSnapshot(ctx){
   const data=snapshot(ctx);
+  for(const thread of data.threads){
+    const name=ctx.threads.owner?.(thread.id)?.bot?.name;
+    if(name)thread.botName=name;
+  }
   data.mobile=true;if(config?.mode==='WireGuard')data.lease=leaseInfo?.();
   data.bots=ctx.bots.all().filter(b=>b.threadId).map(b=>({id:b.threadId,title:b.name,bot:true,running:ctx.threads.running(b.threadId),phase:phaseOf(ctx.threads.events(b.threadId)??[],ctx.threads.running(b.threadId))}));
   return data;
@@ -542,6 +574,8 @@ async function act(ctx,input,session,data,send,after){
     if(!id){
       const created=await ctx.threads.create({workspaceId:input.workspaceId,title:text.split('\n')[0].slice(0,70)});
       id=created.id;
+      if(!visibleBySpace.has(input.workspaceId))visibleBySpace.set(input.workspaceId,new Set());
+      visibleBySpace.get(input.workspaceId).add(id);
     }
     const attachments=file?[await ctx.threads.saveAttachment(id,file)]:[];
     const current=mobileSnapshot(ctx);
@@ -554,7 +588,7 @@ async function act(ctx,input,session,data,send,after){
 
 const assets = new Map(Object.entries({
   '/':'text/html; charset=utf-8','/preview-frame.html':'text/html; charset=utf-8','/app.js':'text/javascript','/chat.js':'text/javascript','/style.css':'text/css',
-  '/sw.js':'text/javascript','/manifest.webmanifest':'application/manifest+json','/icon.png':'image/png','/small.png':'image/png'
+  '/grain.png':'image/png','/liquid.js':'text/javascript','/sw.js':'text/javascript','/manifest.webmanifest':'application/manifest+json','/icon.png':'image/png','/small.png':'image/png'
 }));
 let pairing;
 function issuePairing(manual=false){
@@ -598,7 +632,7 @@ function spacesFor(ctx){return ctx.workspace.workspaces().filter(w=>ctx.workspac
 function snapshot(ctx){
   const spaces=spacesFor(ctx).filter(w=>w.enabled);
   const allowed=new Set(spaces.map(w=>w.id));
-  const threads=ctx.workspace.threads().filter(t=>allowed.has(t.workspaceId)).map(({id,title,workspaceId,running,updatedAt})=>({id,title,workspaceId,running,updatedAt,phase:phaseOf(ctx.threads.events(id)??[],running)}));
+  const threads=ctx.workspace.threads().filter(t=>visibleThread(t)&&allowed.has(t.workspaceId)).map(({id,title,workspaceId,running,updatedAt})=>({id,title,workspaceId,running,updatedAt,phase:phaseOf(ctx.threads.events(id)??[],running)}));
   return {spaces,threads};
 }
 function phaseOf(events,running){
@@ -666,12 +700,12 @@ export default {
       if(!history&&!space)throw Error('Workspace unavailable');
       if(payload.enabled&&!await ctx.ui.confirm({title:'Allow mobile access?',message:history?'Share cached message text with paired devices?':'Share workspace '+space.name+' with paired devices?',confirmLabel:'Allow'}))return {ok:false};
       if(history)ctx.storage.set('history',payload.enabled);
-      else {const ids=new Set(ctx.storage.get('excluded')??[]);payload.enabled?ids.delete(space.id):ids.add(space.id);ctx.storage.set('excluded',[...ids])}
+      else {const ids=new Set(ctx.storage.get('excluded')??[]);payload.enabled?ids.delete(space.id):ids.add(space.id);ctx.storage.set('excluded',[...ids]);refreshSpaces?.()}
       for(const v of viewers)v.wake();
       return {ok:true};
     });
     ctx.ui.registerCommand({id:'revoke',title:'Disconnect Pocketwerk',icon:'unlink',run:()=>{reset();ctx.ui.notify({title:'Pocketwerk disconnected'})}});
-    ctx.workspace.onEnabledChange(()=>{pairing=undefined;prune()});
+    ctx.workspace.onEnabledChange(()=>{pairing=undefined;refreshSpaces?.();prune()});
     const handle=async(req,res,listener)=>{
       res.setHeader('Cache-Control','no-store');
       res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; frame-src 'self' https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");

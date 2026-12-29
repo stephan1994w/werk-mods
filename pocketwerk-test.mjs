@@ -8,15 +8,15 @@ const source=readFileSync(url,'utf8').replace(/^import .*$/gm,'').replaceAll('im
 const servers={},rpc={},store=new Map(),events=[{type:'turn.started',text:'Hello'},{type:'approval.request',requestId:'pending',action:{kind:'exec',command:'echo ok'}}];
 let code,delivered=[],decided=[];
 function createServer(handle){return Object.assign(new EventEmitter(),{handle,listen(port,ip,cb){servers[ip]=this;this.listening=true;cb?.()},close(){this.listening=false},closeAllConnections(){}})}
-let queueSocket,certOK=true;const deps={process,createSecureServer:(opts,handle)=>{assert.equal(opts.minVersion,'TLSv1.2');return createServer(handle)},createSecureContext:()=>{},X509Certificate:class{validTo='2099-01-01';checkHost(){return true}},execFile:(bin,args,opts,cb)=>{assert.equal(opts.env.TAILSCALE_BE_CLI,'1');if(args[0]==='cert')return cb(!certOK,'fixture');cb(null,JSON.stringify({BackendState:'Running',CertDomains:['phone.test.ts.net'],Self:{DNSName:'phone.test.ts.net.',TailscaleIPs:['100.70.1.1']},Peer:{a:{HostName:'Phone',OS:'android',Online:true,TailscaleIPs:['100.70.1.2']},b:{OS:'iOS',Online:false,TailscaleIPs:['100.70.1.3']}}}))},generateKeyPairSync,isIPv4,existsSync:()=>true,mkdtempSync,writeFileSync,unlinkSync,rmdirSync,tmpdir,realpathSync:p=>p,constants:{O_RDONLY:0,O_NOFOLLOW:1,O_NONBLOCK:2},openSync:()=>77,fstatSync:()=>({size:4,nlink:1,isFile:()=>true}),closeSync:()=>{},homedir:()=>"/test",join:(...args)=>args.join("/"),createConnection:()=>queueSocket=Object.assign(new EventEmitter(),{setEncoding(){},destroy(){}}),createHash,url,createServer,readFileSync:(p,...args)=>p===77?Buffer.from("test"):readFileSync(p,...args),randomBytes,randomInt,networkInterfaces:()=>({utun1:[{address:'10.42.9.1'},{address:'100.70.1.1'}]})};
+let queueSocket,certOK=true;const deps={process,createSecureServer:(opts,handle)=>{assert.equal(opts.minVersion,'TLSv1.2');return createServer(handle)},createSecureContext:()=>{},X509Certificate:class{validTo='2099-01-01';checkHost(){return true}},execFile:(bin,args,opts,cb)=>{assert.equal(opts.env.TAILSCALE_BE_CLI,'1');if(args[0]==='cert')return cb(!certOK,'fixture');cb(null,JSON.stringify({BackendState:'Running',CertDomains:['phone.test.ts.net'],Self:{DNSName:'phone.test.ts.net.',TailscaleIPs:['100.70.1.1']},Peer:{a:{HostName:'Phone',OS:'android',Online:true,TailscaleIPs:['100.70.1.2']},b:{OS:'iOS',Online:false,TailscaleIPs:['100.70.1.3']}}}))},generateKeyPairSync,isIPv4,existsSync:()=>true,mkdtempSync,writeFileSync,unlinkSync,rmdirSync,tmpdir,realpathSync:p=>p,constants:{O_RDONLY:0,O_NOFOLLOW:1,O_NONBLOCK:2},openSync:()=>77,fstatSync:()=>({size:4,nlink:1,isFile:()=>true}),closeSync:()=>{},homedir:()=>"/test",join:(...args)=>args.join("/"),createConnection:()=>queueSocket=Object.assign(new EventEmitter(),{setEncoding(){},destroy(){},write(line){const {name,id,args:[space]}=JSON.parse(line);assert.equal(name,'listWorkspaceThreads');this.emit('data',JSON.stringify({t:'reply',id,value:{threads:rows.filter(t=>t.workspaceId===space)}})+'\n')}}),createHash,url,createServer,readFileSync:(p,...args)=>p===77?Buffer.from("test"):readFileSync(p,...args),randomBytes,randomInt,networkInterfaces:()=>({utun1:[{address:'10.42.9.1'},{address:'100.70.1.1'}]})};
 const boot=()=>Function(...Object.keys(deps),source)(...Object.values(deps));
 let mod=boot();
-const rows=[{id:'visible',workspaceId:'a',running:true},{id:'hidden',workspaceId:'b'}];
+const rows=[{id:'archived',workspaceId:'a',archivedAt:123,running:true},{id:'visible',workspaceId:'a',running:true},{id:'hidden',workspaceId:'b'}];
 store.set('excluded',['b']);store.set('renewWireGuard',false);
-let notify;const ctx={onThreadEvent(fn){notify=fn},storage:{get:k=>store.get(k),set:(k,v)=>store.set(k,v)},settings:{get(){},onChange(){}},ui:{registerCommand(){},registerPanel(){},confirm:async o=>{code=o.message.match(/Enter (\d{8})/)?.[1];return true}},rpc:{handle:(k,h)=>rpc[k]=h},workspace:{onEnabledChange(){},isEnabled:()=>true,workspaces:()=>[{id:'a'},{id:'b'}],threads:()=>rows},threads:{events:id=>id==='visible'?events:[],running:id=>id==='visible',respondApproval:(id,x)=>decided.push(x),create:async x=>{const t={...x,id:'created'};rows.push(t);return t},saveAttachment:async(id,f)=>({name:f.name})},bots:{all:()=>[{threadId:'bot',name:'Test'}],deliver:(id,p)=>{delivered.push([id,p]);return id==='visible'?'queue-id':null}}};
+let notify;const ctx={onThreadEvent(fn){notify=fn},storage:{get:k=>store.get(k),set:(k,v)=>store.set(k,v)},settings:{get(){},onChange(){}},ui:{registerCommand(){},registerPanel(){},confirm:async o=>{code=o.message.match(/Enter (\d{8})/)?.[1];return true}},rpc:{handle:(k,h)=>rpc[k]=h},workspace:{onEnabledChange(){},isEnabled:()=>true,workspaces:()=>[{id:'a'},{id:'b'}],threads:()=>rows},threads:{owner:id=>id==="visible"?{bot:{name:"Scout"}}:undefined,events:id=>id==='visible'?events:[],running:id=>id==='visible',respondApproval:(id,x)=>decided.push(x),create:async x=>{const t={...x,id:'created'};rows.push(t);return t},saveAttachment:async(id,f)=>({name:f.name})},bots:{all:()=>[{threadId:'bot',name:'Test'}],deliver:(id,p)=>{delivered.push([id,p]);return id==='visible'?'queue-id':null}}};
 const ip='10.42.9.1',host=ip+':43871';let token='';
 async function post(path,input={},peer='10.42.9.2',origin='http://10.42.9.1:43871',ip='10.42.9.1',host=ip+':43871'){const req={method:'POST',url:'/trusted/'+path,headers:{origin,host,'content-type':'application/json',cookie:token},socket:{remoteAddress:peer,localAddress:ip},setEncoding(){},async *[Symbol.asyncIterator](){yield JSON.stringify(input)}};const res=Object.assign(new EventEmitter(),{setHeader(k,v){if(k==='Set-Cookie'){assert.match(v,/HttpOnly; SameSite=Strict; Path=\/trusted\//);assert.equal(v.includes('; Secure'),origin.startsWith('https:'));token=v.split(';')[0]}},chunks:[],write(raw){if(raw.trim())this.chunks.push(JSON.parse(raw))},writeHead(n){this.status=n},end(raw){this.ended=true;this.data=raw&&JSON.parse(raw);this.emit('finish')}});await servers[ip].handle(req,res);return res}
-await mod.onStart(ctx);
+await mod.onStart(ctx);queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n');
 try{
  assert.equal(Object.keys(servers).length,0);
  await assert.rejects(rpc.prepare({endpoint:'bad\n[Peer]',port:51820}));
@@ -56,11 +56,11 @@ try{
  assert.equal((await post('snapshot',{},'192.168.1.5')).status,403);assert.equal((await post('pair',{},'10.42.9.2','https://example.org')).status,403);
  await status('snapshot',{},401);const qr=await rpc.pairDevice();assert.ok(qr.link.startsWith('http://'+host+'/#pair='));code=qr.link.split('=')[1];assert.equal(code.length,48);await status('pair',{code},200);assert.equal(token.length,73);
  assert.ok(!JSON.stringify(store.get('trustedDevices')).includes(token.slice(9)));
- const restart=async()=>{mod.onStop();mod=boot();await mod.onStart(ctx)};
+ const restart=async()=>{mod.onStop();mod=boot();await mod.onStart(ctx);queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n')};
  await restart();await status('snapshot',{},200);await status('pair',{code},401);
- const s=await status('snapshot',{},200);assert.equal(s.threads.length,1);assert.equal(s.bots.length,1);
+ const s=await status('snapshot',{},200);assert.equal(s.threads.length,1);assert.equal(s.bots.length,1);assert.equal(s.threads[0].botName,"Scout");
  const emitQueue=(name,payload)=>queueSocket.emit('data',JSON.stringify({t:'push',name,payload})+'\n');
- emitQueue('hostHello',{version:3});
+ assert.deepEqual(s.threads.map(t=>t.id),['visible']);await status('chat',{id:'archived'},404);
  const queued=[{text:'next',attachments:[{name:'file.txt',id:'../../wrong.txt',path:'/private'}]},{text:'another',attachments:[]}];
  emitQueue('queueChanged',{threadId:'visible',queued});
  assert.deepEqual((await status('chat',{id:'visible'},200)).queued,[{text:'next',files:[{name:'file.txt',ref:null}]},{text:'another',files:[]}]);
@@ -69,7 +69,7 @@ try{
  store.set('history',false);assert.equal((await status('chat',{id:'visible'},200)).queued,undefined);store.set('history',true);
  emitQueue('queueChanged',{threadId:'visible',queued:[]});assert.deepEqual((await status('chat',{id:'visible'},200)).queued,[]);
  const tid='11111111-1111-4111-8111-111111111111',ref='22222222-2222-4222-8222-222222222222.txt';
- rows.push({id:tid,workspaceId:'a'});
+ rows.push({id:tid,workspaceId:'a'});emitQueue('appStateChanged',{});await new Promise(r=>setTimeout(r,350));
  emitQueue('queueChanged',{threadId:tid,queued:[{text:'read',attachments:[{id:ref,name:'test.txt'}]}]});
  assert.deepEqual(await status('queuedPreview',{id:tid,ref},200),{text:'test'});
  await status('queuedPreview',{id:tid,ref:'other.txt'},404);

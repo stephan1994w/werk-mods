@@ -2,11 +2,11 @@ const glyphs=["\n  <path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" />\n  
 const svg=i=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+glyphs[i]+'</svg>';
 const root=document.documentElement;root.dataset.theme='n8n';root.dataset.colorMode=location.pathname.endsWith('dark.html')?'dark':location.pathname.endsWith('threads.html')?'light':matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
 const toggle=()=>{let dark=root.dataset.colorMode==='dark';return '<button id="theme" aria-label="Switch to '+(dark?'light':'dark')+' mode">'+svg(dark?6:5)+'</button>'};
-const plane='<svg class="plane" aria-hidden="true" viewBox="0 0 150 198"><path d="M151 185C88 201 18 165 39 134C55 110 88 141 63 152C34 165 5 122 50 89" fill="none" stroke="currentColor" stroke-opacity=".58" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 6"/><g class="fold" stroke="#28212c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path fill="#efffbd" d="M9 55L136 16 93 112 62 82 41 101 44 70Z"/><path fill="#a6c751" d="M44 70L136 16 55 78 41 101Z"/><path fill="#799340" d="M41 101L55 78 72 81Z"/><path fill="#dcfa83" d="M55 78L136 16 93 112Z"/><path fill="none" stroke-width="3.6" d="M84 70l-2 5m19 1-2 5"/><path fill="none" d="M86 81q2 8 9 3"/></g></svg>';
+const plane='<svg class="plane" aria-hidden="true" viewBox="0 0 150 198"><path d="M151 185C88 201 18 165 39 134C55 110 88 141 63 152C34 165 5 122 50 89" fill="none" stroke="currentColor" stroke-opacity=".58" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 6"/><g class="fold" stroke="#28212c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path fill="#efffbd" d="M9 55L136 16 93 112 62 82 41 101 44 70Z"/><path fill="#a6c751" d="M44 70L136 16 55 78 41 101Z"/><path fill="#799340" d="M41 101L55 78 72 81Z"/><path fill="#c5b6ef" d="M55 78L136 16 93 112Z"/><path fill="none" stroke-width="3.6" d="M84 70l-2 5m19 1-2 5"/><path fill="none" d="M86 81q2 8 9 3"/></g></svg>';
 glyphs.push("\n  <path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />\n");
 const face='<path d="M-10 -5v6M10 -5v6" stroke-width="4"/><path d="M-5 6q5 7 10 0" fill="none"/>';
 const drawing=body=>'<svg class="plane" aria-hidden="true" viewBox="0 0 150 198"><g stroke="#28212c" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.8" fill="#dcfa83">'+body+'</g></svg>';
-const gear=drawing('<g transform="translate(78 96)"><g class="gear"><path d="'+Array.from({length:8},(_,i)=>[[-22.5,43],[-13,43],[-9,56],[9,56],[13,43]].map(([a,r],j)=>{let t=(a+45*i)*Math.PI/180;return (i||j?'L':'M')+(Math.cos(t)*r).toFixed(1)+' '+(Math.sin(t)*r).toFixed(1)}).join('')).join('')+'Z"/><circle r="31" fill="#f4ffd3"/></g>'+face+'</g><path stroke="currentColor" fill="none" d="M19 66q5-12 17-20M25 49l-6 7M137 125q-6 12-16 19"/>');
+const gear=drawing('<g transform="translate(78 96)"><g class="gear"><path d="'+Array.from({length:8},(_,i)=>[[-22.5,43],[-13,43],[-9,56],[9,56],[13,43]].map(([a,r],j)=>{let t=(a+45*i)*Math.PI/180;return (i||j?'L':'M')+(Math.cos(t)*r).toFixed(1)+' '+(Math.sin(t)*r).toFixed(1)}).join('')).join('')+'Z"/><circle r="31" fill="#f4f0ff"/></g>'+face+'</g><path stroke="currentColor" fill="none" d="M19 66q5-12 17-20M25 49l-6 7M137 125q-6 12-16 19"/>');
 const knot='M146 158C79 183 7 91 42 56S135 125 87 144S8 80 54 83S122 151 124 90S64 36 65 103S14 156 12 128';
 const tangled=drawing('<g fill="none" class="tangle"><path stroke-width="14" d="'+knot+'"/><path stroke="#dcfa83" stroke-width="8" d="'+knot+'"/><path stroke="currentColor" d="M23 46l-9-6M34 34l-5-12M46 30l3-9"/></g>');
 const moon=drawing('<g class="fold"><path d="M88 39A58 58 0 1 0 135 123Q56 128 88 39Z"/><path fill="none" d="M34 94q4 7 10 0m13 4q4 7 10 0m-22 9q4 4 8 1"/><path fill="#fff7cc" d="M114 44l4 15 14 4-14 4-4 14-4-14-14-4 14-4Z"/></g><path stroke="currentColor" fill="none" d="M84 95h8l-8 9h8m6-21h10l-10 11h10"/>');
@@ -127,7 +127,10 @@ function task(t){
  const phase=t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',blocked:'M18 13v7m0 4v.1'}[phase];
  const ring=phase==='done'?'<svg class="meter readyLight" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="6" fill="currentColor"/></svg>':'<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
  const date=new Date(t.updatedAt);
- return button(ring+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong> '+(t.bot?'':['Pocket','Running'].includes(tab)?esc(data.spaces.find(w=>w.id===t.workspaceId)?.name):esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})))+'</small></span>›','t'+chats().indexOf(t),'row task '+phase+'Task');
+ const robot='<svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M14 8V4M4 14H2v4h2m20-4h2v4h-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="4" r="2" fill="currentColor"/><rect x="4" y="8" width="20" height="15" rx="6" stroke="currentColor" stroke-width="1.8"/><path d="M10 14v3m8-3v3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
+ const badge=t.bot?'<span class="botFace">'+robot+'</span>':ring;
+ const owner=t.botName?'<span class="byBot">'+robot+'<span>'+esc(t.botName)+'</span></span>':'';
+ return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong> '+(t.bot?'':['Pocket','Running'].includes(tab)?esc(data.spaces.find(w=>w.id===t.workspaceId)?.name):esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})))+(t.bot?'Bot chat':'')+'</small></span>'+owner+'›','t'+chats().indexOf(t),'row task '+phase+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
 }
 function spaceIcon(i){return '<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span>'}
 function spaceStatus(rows){
@@ -137,7 +140,7 @@ function spaceStatus(rows){
 }
 function groups(){return data.spaces.map((w,i)=>{
  if(project&&w.id!==project)return '';
- const rows=data.threads.filter(t=>t.workspaceId===w.id&&((t.title||'')+' '+w.name).toLowerCase().includes(query));
+ const rows=data.threads.filter(t=>t.workspaceId===w.id&&((t.title||'')+' '+w.name+' '+(t.botName||'')).toLowerCase().includes(query));
  if(!rows.length&&query)return '';
  const open=!!query||expanded.has(w.id);
  const list=rows.map(task).join('')||'<p>No threads yet.</p>';
@@ -211,12 +214,18 @@ document.addEventListener('submit',e=>{
    }else await refresh();
  },form);
 });
+function horizon(running){
+ const waiting=requestsFor().length,n=running.length;
+ const title=n?n+' '+(n===1?'thread':'threads')+' <span class="typeAccent">running</span>':'All <span class="typeAccent">quiet</span>';
+ const sub=waiting?'<span class="decide">'+waiting+' decision'+(waiting===1?'':'s')+' needed</span>':'';
+ return '<div class="horizon">'+button((n?gear:moon)+'<span class="activityCopy"><b>'+title+'</b>'+sub+'</span>',n?'Running':'Threads','pulseHead')+'</div>';
+}
 function dashboard(running){
  const bots=[...(data.bots||[])].sort((a,b)=>Number(b.phase==='review')-Number(a.phase==='review')||Number(b.running)-Number(a.running));
  const tiles=data.spaces.slice(0,3).map((w,i)=>button(spaceIcon(i)+'<b>'+esc(w.name)+'</b><small>'+spaceStatus(data.threads.filter(t=>t.workspaceId===w.id))+'</small>','project:'+i,'tile')).join('');
  const rows=[...running.filter(t=>!t.bot),...data.threads.filter(t=>!t.running)];
  const section=(name,key,n)=>'<h2>'+name+(key==='Bots'&&n===1?'':button('All '+n+' ›',key))+'</h2>';
- main.innerHTML='<div class="glance">'+button((running.length?gear:moon)+'<b>'+(running.length?running.length+' <span class="typeAccent">running</span>':'All <span class="typeAccent">quiet</span>')+'</b><span>›</span>','Running','pulseHead')+
+ main.innerHTML='<div class="glance">'+horizon(running)+
  (rows.length?section('Threads','Threads',rows.length)+'<section class="workspace quickList">'+rows.slice(0,18).map(task).join('')+'</section>':'')+
  (bots.length?section('Bots','Bots',bots.length)+'<section class="workspace quickBots">'+bots.slice(0,2).map(task).join('')+'</section>':'')+
  (tiles?section('Workspaces','Threads',data.spaces.length)+'<div class="tiles">'+tiles+'</div>':'')+'</div>';
@@ -245,7 +254,7 @@ function draw(chat={}){
  if(selected){const t=item(selected);if(t){enterChat(t,chat);return}selected=''}
  if(tab==='Bots'||tab==='Review'){
   const rows=tab==='Bots'?data.bots:requestsFor();
-  main.innerHTML='<h1>'+tab+'</h1>'+(rows.map(task).join('')||'<p>'+(tab==='Bots'?'No bots in Werk.':'Nothing waiting for a decision.')+'</p>');return
+  main.innerHTML='<h1>'+(tab==='Review'?'Decisions':tab)+'</h1>'+(rows.map(task).join('')||'<p>'+(tab==='Bots'?'No bots in Werk.':'Nothing waiting for a decision.')+'</p>');return
  }
  if(tab==='Pocket'||tab==='Running'){
   const running=chats().filter(t=>t.running).sort((a,b)=>Number(b.phase==='review')-Number(a.phase==='review'));
