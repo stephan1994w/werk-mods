@@ -1,13 +1,47 @@
-# Personal n8n Werk mods
+# n8n Werk mods
 
-This is a source backup, not the live installation. Git Graph, Pocketwerk, Subscription Usage and Thread Groups are stored by mod ID. Settings, pairings, credentials and runtime data are not backed up.
+These mods add panels and shortcuts to n8n Werk. Install them individually. Each folder contains a complete mod, so there’s no build step.
 
-## Save changes
+| Mod | What it adds | Requires |
+| --- | --- | --- |
+| [Git Graph](#git-graph) | A visual history of commits, branches and merges | Git |
+| [Subscription Usage](#subscription-usage) | Claude and ChatGPT usage limits and reset times | CodexBar CLI |
+| [Thread Groups](#thread-groups) | Custom groups and sidebar badges for each project | No extra tools |
 
-From this checkout on the Mac run `python3 snapshot.py` before risky edits and after testing changes to installed mods. Review `git status --short`, staged diffs, new files and any skipped or stale paths. Check for private data manually. The script does not delete files, commit or push. Commit reviewed changes and push to main. Tag stable releases as `<mod-id>-vX.Y.Z` and push the tag. Initial checkpoint: `baseline-2026-12-29`.
+## Install on macOS
 
-## Restore one mod
+1. Download and unzip [the latest source](https://github.com/stephan1994w/werk-mods/archive/refs/heads/main.zip), or clone this repository.
+2. Pick a mod from the table above and check its requirements below.
+3. Quit n8n Werk. In Finder, press **⌘⇧G** and paste `~/Library/Application Support/n8n Werk/`. Open the `mods` folder, or create it if it doesn’t exist.
+4. Copy the **whole folder** for your chosen mod into `mods`. Don’t copy the repository itself. For example, Git Graph’s manifest should end up at `~/Library/Application Support/n8n Werk/mods/git-graph/mod.json`.
+5. Reopen Werk. Review the mod’s permissions and enable it for the workspaces where you want to use it. Look for the panel named in the mod’s section below.
 
-Clone the private repository and check out the desired tag or commit in a clean copy. Quit Werk. Move any existing folder for that mod somewhere safe outside the mods directory. Copy the selected mod folder into `~/Library/Application Support/n8n Werk/mods/`. Relaunch Werk and check the mod and its permissions.
+**Updating or rolling back?** Quit Werk and move the existing mod folder somewhere safe outside `mods`. Copy in the replacement from the latest source or a [previous version](https://github.com/stephan1994w/werk-mods/tags), then reopen Werk. Keep the old folder until you’ve checked the replacement.
 
-For Pocketwerk, before relaunching, replace `HOME_ROUTER_MAC` in the restored host.ts with your verified home gateway MAC as formatted by macOS `arp -n 192.168.1.254`. Without it the home network check fails closed. Verify the WireGuard addresses and follow the mod README for pairing. Do not commit the real router identifier.
+## Git Graph
+
+See where branches split and merge without leaving Werk. Filter the history by commit, author or branch, inspect file changes, and toggle remote branches. You can also fetch updates and create a branch from the current commit.
+
+- **Copy:** [`git-graph/`](./git-graph/)
+- **Set up:** Run `git --version` in Terminal to check that Git is installed. For GitHub author avatars, optionally install the [GitHub CLI](https://cli.github.com/) and run `gh auth login`.
+- **Try it:** Open **Git graph** in the sidebar and select a repository. If yours isn’t listed, use **Add a repo by path** and enter the local checkout’s folder.
+
+## Subscription Usage
+
+See how much of your Claude and ChatGPT allowance you’ve used and when each limit resets. The sidebar footer shows weekly usage at a glance. The **Usage** panel shows the individual limits and refreshes every 10 minutes.
+
+- **Copy:** [`subscription-usage/`](./subscription-usage/)
+- **Set up:** Install the [CodexBar CLI](https://github.com/steipete/CodexBar). Run `command -v codexbar` in Terminal. The mod expects `/opt/homebrew/bin/codexbar`. If your path differs, update the executable path in the installed mod’s `host.ts` before launching Werk.
+- **Try it:** Make sure CodexBar can read Claude usage through the Claude CLI and ChatGPT usage through Codex OAuth. Open **Usage** or run **Refresh subscription usage** from the command palette. An asterisk in the footer means the reading may be out of date.
+
+## Thread Groups
+
+Organise threads by topic, feature or priority. Each project keeps its own groups and ordering. Give a group an icon and a short code so you can spot its threads in the sidebar.
+
+- **Copy:** [`thread-groups/`](./thread-groups/)
+- **Set up:** No external tools or accounts needed.
+- **Try it:** Open a thread’s menu and choose **Group → New group…**. Open **Thread groups** to filter threads, reorder them or edit a group. Deleting a group returns its threads to **Ungrouped** without deleting the threads.
+
+## Pocketwerk
+
+Being reworked. Installation instructions will follow.
