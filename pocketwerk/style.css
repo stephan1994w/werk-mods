@@ -455,3 +455,9 @@ body.chatting{--system-bar:#eeeeef;background:linear-gradient(var(--system-bar),
 [data-color-mode=dark] body.chatting{--system-bar:#212224}
 #dock{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
 nav{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+
+.row.task small:has(.threadSpace){display:flex;align-items:baseline;gap:3px 9px}
+.glance .row.task small:has(.threadSpace){flex-wrap:nowrap}
+.glance .row.task small:has(.threadSpace) strong{margin-right:0;flex:none}
+.row.task .threadSpace{font:italic 15px/1.2 var(--serif);color:color-mix(in srgb,var(--ink) 75%,var(--muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-width:0}
+#groups .task time{font-size:11px;white-space:nowrap}

@@ -165,7 +165,10 @@ function task(t){
  const robot='<svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M14 8V4M4 14H2v4h2m20-4h2v4h-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="4" r="2" fill="currentColor"/><rect x="4" y="8" width="20" height="15" rx="6" stroke="currentColor" stroke-width="1.8"/><path d="M10 14v3m8-3v3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
  const badge=t.bot?'<span class="botFace">'+robot+'</span>':ring;
  const owner=t.botName?'<span class="byBot">'+robot+'<span>'+esc(t.botName)+'</span></span>':'';
- return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong> '+(t.bot?'':['Pocket','Running'].includes(tab)?esc(data.spaces.find(w=>w.id===t.workspaceId)?.name):esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})))+(t.bot?'Bot chat':'')+'</small></span>'+owner+'›','t'+chats().indexOf(t),'row task '+phase+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
+ const workspace=!t.bot&&data.spaces.find(w=>w.id===t.workspaceId)?.name;
+ const label=workspace?'<span class="threadSpace">'+esc(workspace)+'</span>':'';
+ const stamp=tab==='Threads'||tab==='Review'?'<time>'+esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</time>':'';
+ return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong>'+(t.bot?' Bot chat':label+stamp)+'</small></span>'+owner+'›','t'+chats().indexOf(t),'row task '+phase+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
 }
 function spaceIcon(i){return '<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span>'}
 function spaceStatus(rows){
