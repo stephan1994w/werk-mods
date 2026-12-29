@@ -4,6 +4,7 @@ These mods add panels and shortcuts to n8n Werk. Install them individually. Each
 
 | Mod | What it adds | Requires |
 | --- | --- | --- |
+| [Pocketwerk](#pocketwerk) | Open Werk threads and chat with bots from your phone | Tailscale or WireGuard |
 | [Git Graph](#git-graph) | A visual history of commits, branches and merges | Git |
 | [Subscription Usage](#subscription-usage) | Claude and ChatGPT usage limits and reset times | CodexBar CLI |
 | [Thread Groups](#thread-groups) | Custom groups and sidebar badges for each project | No extra tools |
@@ -44,5 +45,64 @@ Organise threads by topic, feature or priority. Each project keeps its own group
 
 ## Pocketwerk
 
-Being reworked. Installation instructions will follow.
-Pocketwerk is developed directly in pocketwerk/. The snapshot script compares it but will not overwrite it. Run node pocketwerk-test.mjs before deploying. Publish only reviewed contents of pocketwerk/, never this repository, its Git history, installation state or other mods. For older versions follow the restore guide from that commit. The new version requires reconfiguration and a fresh phone pairing; check renewal separately before replacing a working install.
+Pocketwerk lets you use Werk from your phone’s browser while your Mac runs the work. Check a thread, follow tool progress or see what’s queued. With full access you can also start threads, chat with bots, send files and respond to supported approvals. Some cards and approvals still need the Mac.
+
+**First time? Choose Tailscale.** You don’t need to configure your router, set up a public URL or install a separate Pocketwerk app on your phone. This is a macOS preview. Keep Werk open and your Mac awake while you’re using it.
+
+### 1. Install Pocketwerk on your Mac
+
+1. [Download the ZIP](https://github.com/stephan1994w/werk-mods/archive/refs/heads/main.zip) and unzip it. Quit Werk.
+2. In Finder, press **⌘⇧G** and paste `~/Library/Application Support/n8n Werk/mods/`. Create the `mods` folder if it doesn’t exist.
+3. Copy the entire [`pocketwerk` folder](./pocketwerk/) into `mods`. Check that `pocketwerk/mod.json` is directly inside it.
+4. Reopen Werk, review the permissions and enable Pocketwerk for the workspaces you want to access. Leave the optional **EE Hub** setting blank for a new install. Open **Pocketwerk** in the sidebar. Phone access is still off.
+
+### 2. Connect your Mac and phone
+
+1. Install [Tailscale](https://tailscale.com/download) on **both** devices. Sign in to the same private Tailscale network and connect both devices.
+2. In the Pocketwerk sidebar on your Mac, choose **Tailscale**. If you connected after opening the panel, refresh the device list.
+3. Check that the detected Mac address matches the VPN IP shown in Tailscale on your Mac. Choose your online phone. If Pocketwerk already selected one, check the device name before continuing.
+
+<details>
+<summary>Prefer WireGuard? Follow these steps instead of Tailscale.</summary>
+
+1. Install [WireGuard](https://www.wireguard.com/install/) on both devices and choose **WireGuard** in the Pocketwerk sidebar.
+2. If you already have a private IPv4 tunnel between them, turn it on at both ends. Otherwise choose **Ask Werk to help set up WireGuard** to open a draft you can review. **Prepare both profiles** requires a reachable home endpoint and an available UDP port forwarded to the same UDP port on the Mac.
+3. If you generated profiles, import `Pocketwerk.conf` on your Mac and scan the profile QR **inside the WireGuard app** on your phone. Keep the profiles and QR private. Close the local setup page, remove the temporary files and activate both tunnels.
+4. Test the tunnel on mobile data and check for a recent handshake in WireGuard. Refresh Pocketwerk. Verify the Mac’s tunnel IP and enter the phone’s IPv4 address from **Interface → Addresses**, without the `/32` suffix.
+5. Continue below. The next QR pairs your browser, not the VPN.
+
+</details>
+
+### 3. Choose access and pair your browser
+
+| Phone access | What it allows |
+| --- | --- |
+| **Read only** | View threads and their history. Choose this if you only want to check progress. |
+| **Full access** (preselected) | Also send messages and files, start threads, use all bots and respond to supported approvals with your Mac’s permissions. |
+
+1. Review workspace access and choose a mode. For Tailscale, click **Enable and show QR**. For WireGuard, click **Enable phone access**, then **Show pairing QR**. Confirm on the Mac when prompted.
+2. Scan the QR with your phone’s **regular camera** and open the link in your usual browser. Don’t use the WireGuard scanner here. If scanning fails, choose **Use a code instead** and follow the prompts.
+3. Open a familiar thread on your phone and check that you can see its latest messages. Bookmark the page once paired. Next time, connect the VPN and open the bookmark in the same browser.
+
+**Keep the connection private.** Pocketwerk uses HTTP inside your encrypted VPN. Only open it with that VPN connected. Never forward TCP port 43871 or expose Pocketwerk through a public proxy. Pair only a browser you trust.
+
+### If something doesn’t work
+
+| Problem | What to try |
+| --- | --- |
+| No Mac tunnel or phone listed | Open the VPN on both devices, check they’re connected to the same private network, then click **Check again** or refresh. |
+| The pairing link expired | Generate a fresh QR or code. Pairing is single use and expires after two minutes or five failed attempts. |
+| The page won’t load away from home | Check the Mac is awake, Werk is running and the phone VPN is connected. In **Connection details**, check that mobile access is listening. For Tailscale, check that network rules allow the phone to reach the Mac. |
+| You can read but can’t reply | Check whether **Read only** is selected. Use **Edit access or connection** to change it. Confirming a replacement unpairs existing browsers, so pair again. |
+| You’re asked to pair again | Trust is stored in a browser cookie and expires after 30 inactive days. Changing browsers or clearing cookies also requires pairing again. |
+
+**Lost your phone?** In the Mac sidebar, choose **Revoke** next to the paired browser, or **Disable and unpair** to turn off phone access entirely.
+
+For older installations, reconfigure the connection and pair again. See the [Pocketwerk notes](./pocketwerk/README.md) for legacy EE Hub renewal, attachment limits and supported features.
+
+<details>
+<summary>Maintainer notes</summary>
+
+`pocketwerk/` is the source of truth. The snapshot script compares it but will not overwrite it. Run `node pocketwerk-test.mjs` before deploying. Publish only reviewed contents of pocketwerk/, never this repository, its Git history, installation state or other mods. For older versions follow the restore guide from that commit. The new version requires reconfiguration and a fresh phone pairing; check renewal separately before replacing a working install.
+
+</details>
