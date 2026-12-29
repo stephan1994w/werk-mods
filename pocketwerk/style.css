@@ -343,3 +343,36 @@ main>h2{font-size:22px;line-height:1.25}
 .chatTop small{font-size:14px;line-height:1.3;letter-spacing:0}
 .chatTop b,.speaker,.projectStat b{font-family:var(--sans);font-weight:650;letter-spacing:-.02em}
 #rows,#send textarea,#settingsSheet p{font-family:var(--sans);letter-spacing:normal;line-height:1.5}
+
+/* Pocket overview and workspace directory */
+body:has(.glance),main:has(.glance){padding-bottom:0}
+.glance{display:grid;grid-template-columns:minmax(0,1fr)}
+.glance .pulseHead{margin:0;gap:12px}
+.glance .pulseHead .plane{height:56px;width:48px}
+.glance .pulseHead>span{margin-left:auto;color:var(--muted);font-size:22px}
+.glance h2{font:italic 22px/1.2 var(--serif);letter-spacing:-.03em;margin:10px 0 6px}
+.glance h2 button{margin:0;padding:6px 0 6px 16px;font-size:13px}
+.glance .workspace:has(.row),#groups .directory{margin:0;padding:2px 13px;border-radius:18px}
+.glance .task[hidden]{display:none}
+.glance .task{padding:8px 0;gap:10px}
+.glance .task b,.tile b,.tile small,.directory .group .grow,.glance .task small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glance .task b{font-size:15px;font-weight:540}
+.glance .task small{margin-top:2px}
+.glance .task small strong{font-size:12px;background:none;padding:0;margin-right:6px}
+.glance .task .meter{width:24px}
+.tiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.tile,#groups .directory{background:var(--frost);border:1px solid var(--rim);box-shadow:inset 0 -1px 1px var(--line)}
+.tile{padding:10px;border-radius:17px;text-align:left;min-width:0}
+.tile b{margin-top:6px;font-size:14px;font-weight:600}
+.tile small,.directory .group small{font-size:12px;margin-top:2px;color:var(--muted)}
+.tile small span,.group small span{color:var(--tone)}
+#groups .directory{margin:10px 0}
+.directory>.group{height:54px;gap:10px}
+.directory .chev{transform:none;rotate:0deg;width:16px;color:var(--muted);transition:transform .18s}
+.directory [aria-expanded=true] .chev{transform:rotate(90deg)}
+#groups .workspace .task{padding:12px 0}
+.glance.mini h2{margin:2px 0;font-size:18px}
+.glance.mini .tile .folder,.glance.mini .pulseHead .plane{display:none}
+.glance.mini .tile b{margin:0}
+.glance.mini .pulseHead b{font-size:21px}
+@media(max-height:420px){.glance.mini .tiles,.glance.mini .pulseHead{display:none}.glance.mini .task{padding:4px 0}}

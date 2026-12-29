@@ -17,7 +17,7 @@ const composeButton='<button class="new peek" aria-label="New thread" data-go="n
 const $=s=>document.querySelector(s), main=$('main'),nav=$('nav');
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 let data,tab='Pocket',selected='',messages=[],query='',seq=0;
-const folded=new Set();
+const expanded=new Set();
 const sections=['Pocket','Running','Threads','New','Bots','Review'];
 let project='',build='';
 function route(){
@@ -47,7 +47,7 @@ window.addEventListener('popstate',()=>{
  endChat();query='';refresh();scrollTo(0,0);
 });
 const button=(name,key,cls='')=>'<button data-key="'+key+'" class="'+cls+'">'+name+'</button>';
-function header(){ $('header').innerHTML='<span class="flex">'+(tab==='Pocket'?'<span class="homeWord"><i><span class="markAnchor">'+homeMark+'</span>pocket</i><span>werk</span></span>':svg(13)+'pocketwerk')+'</span>'+(data&&!data.mobile?'<small>Read only</small>':'')+toggle()+(data?'<button data-key="settings" aria-haspopup="dialog" aria-label="Settings">'+svg(glyphs.length-1)+'</button>':'') }
+function header(){ $('header').innerHTML='<span class="flex">'+(tab==='Pocket'?'<span class="homeWord"><i><span class="markAnchor">'+homeMark+'</span>pocket</i><span>werk</span></span>':svg(13)+'pocketwerk')+'</span>'+(data&&!data.mobile?'<small>Read only</small>':'')+toggle()+(data&&!data.mobile?'<button data-key="settings" aria-haspopup="dialog" aria-label="Settings">'+svg(glyphs.length-1)+'</button>':'') }
 let paused=false,retryTimer,checking=false;
 const settings=document.createElement('dialog');
 settings.id='settingsSheet';settings.setAttribute('aria-labelledby','settingsTitle');
@@ -97,7 +97,7 @@ function lock(reason=''){
  settings.close();
  resume();
  endChat();
- requests=[];data=null;messages=[];selected=query=project=build='';tab='Pocket';folded.clear();header();nav.hidden=true;nav.innerHTML='';
+ requests=[];data=null;messages=[];selected=query=project=build='';tab='Pocket';expanded.clear();header();nav.hidden=true;nav.innerHTML='';
  main.innerHTML='<section class="hero"><h1>Pair with<br>your Mac.</h1>'+artwork.peek+'</section><p>'+'Turn on your VPN and scan the QR in the Pocketwerk sidebar, or choose Use a code.</p><form id="pair-form"><input required aria-label="Pairing code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8-digit code"><button class="primary">Pair device</button></form><p role="alert">'+reason+'</p>';
  $('form').onsubmit=async e=>{e.preventDefault();$('form button').disabled=true;try{await api('pair',{code:$('input').value});readRoute();await refresh()}catch{lock('Check the code or generate a new one on your Mac.')}};
 }
@@ -105,14 +105,24 @@ function task(t){
  const phase=t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',blocked:'M18 13v7m0 4v.1'}[phase];
  const ring=phase==='done'?'<svg class="meter readyLight" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="6" fill="currentColor"/></svg>':'<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
  const date=new Date(t.updatedAt);
- return button(ring+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong> '+(t.bot?'Bot':['Pocket','Running'].includes(tab)?esc(data.spaces.find(w=>w.id===t.workspaceId)?.name):esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})))+'</small></span>›','t'+chats().indexOf(t),'row task '+phase+'Task');
+ return button(ring+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong> '+(t.bot?'':['Pocket','Running'].includes(tab)?esc(data.spaces.find(w=>w.id===t.workspaceId)?.name):esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})))+'</small></span>›','t'+chats().indexOf(t),'row task '+phase+'Task');
+}
+function spaceIcon(i){return '<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span>'}
+function spaceStatus(rows){
+ const waiting=rows.filter(t=>t.phase==='review').length,working=rows.filter(t=>t.running).length;
+ const failed=rows.filter(t=>t.phase==='blocked').length;
+ return waiting?'<span class="reviewTask">'+waiting+' waiting</span>':working?'<span class="workingTask">'+working+' working</span>':failed?'<span class="blockedTask">'+failed+' failed</span>':rows.length+(rows.length===1?' thread':' threads');
 }
 function groups(){return data.spaces.map((w,i)=>{
  if(project&&w.id!==project)return '';
  const rows=data.threads.filter(t=>t.workspaceId===w.id&&((t.title||'')+' '+w.name).toLowerCase().includes(query));
  if(!rows.length&&query)return '';
- return '<section class="workspace">'+button('<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow">'+esc(w.name)+'</span><small>'+rows.length+'</small> '+(folded.has(w.id)?'›':'⌄'),'w'+i,'flex group')+(folded.has(w.id)?'':rows.map(task).join('')||'<p>No threads yet.</p>')+'</section>'
+ const open=!!query||expanded.has(w.id);
+ const list=rows.map(task).join('')||'<p>No threads yet.</p>';
+ if(project)return '<section class="workspace">'+list+'</section>';
+ return '<section class="workspace directory">'+(query?'<div class="flex group">':'<button class="flex group" aria-expanded="'+open+'" data-key="w'+i+'">')+spaceIcon(i)+'<span class="grow">'+esc(w.name)+'</span><small>'+spaceStatus(rows)+'</small>'+(query?'</div>':'<svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3l5 5-5 5"/></svg></button>')+(open?list:'')+'</section>'
 }).join('')||'<p>No matching workspaces or threads.</p>'}
+
 let requests=[],busy=false;
 const chats=()=>[...data.threads,...(data.bots||[])];
 const item=id=>chats().find(t=>t.id===id);
@@ -179,12 +189,36 @@ document.addEventListener('submit',e=>{
    }else await refresh();
  },form);
 });
+function dashboard(running){
+ const bots=[...(data.bots||[])].sort((a,b)=>Number(b.phase==='review')-Number(a.phase==='review')||Number(b.running)-Number(a.running));
+ const tiles=data.spaces.slice(0,3).map((w,i)=>button(spaceIcon(i)+'<b>'+esc(w.name)+'</b><small>'+spaceStatus(data.threads.filter(t=>t.workspaceId===w.id))+'</small>','project:'+i,'tile')).join('');
+ const rows=[...running.filter(t=>!t.bot),...data.threads.filter(t=>!t.running)];
+ const section=(name,key,n)=>'<h2>'+name+(key==='Bots'&&n===1?'':button('All '+n+' ›',key))+'</h2>';
+ main.innerHTML='<div class="glance">'+button((running.length?gear:moon)+'<b>'+(running.length?running.length+' <span class="typeAccent">running</span>':'All <span class="typeAccent">quiet</span>')+'</b><span>›</span>','Running','pulseHead')+
+ (rows.length?section('Threads','Threads',rows.length)+'<section class="workspace quickList">'+rows.slice(0,18).map(task).join('')+'</section>':'')+
+ (bots.length?section('Bots','Bots',bots.length)+'<section class="workspace quickBots">'+bots.slice(0,2).map(task).join('')+'</section>':'')+
+ (tiles?section('Workspaces','Threads',data.spaces.length)+'<div class="tiles">'+tiles+'</div>':'')+'</div>';
+ fitPocket();
+}
+function fitPocket(){
+ const page=$('.glance');if(!page)return;
+ const limit=nav.getBoundingClientRect().top-18;
+ const rows=[...page.querySelectorAll('.quickList button')],bots=[...page.querySelectorAll('.quickBots button')];
+ page.classList.remove('mini');
+ for(const row of [...rows,...bots])row.hidden=false;
+ for(const row of [...rows.slice(2).reverse(),...bots.slice(1),...rows.slice(1,2)]){
+  if(page.getBoundingClientRect().bottom<=limit)break;
+  row.hidden=true;
+ }
+ if(page.getBoundingClientRect().bottom>limit)page.classList.add('mini');
+}
+window.addEventListener('resize',fitPocket);
 function draw(chat={}){
  endChat();
  header();nav.hidden=false;
  const dest=(t,i)=>button(svg(i)+t,t,tab===t?'active':'');
  nav.classList.toggle('compactNav',!data.mobile);
- nav.innerHTML=dest('Pocket',0)+(data.mobile?dest('Threads',1)+button(artwork.peek+'<span>New</span>','New','new peek')+dest('Bots',2)+dest('Review',11):button(artwork.peek+'<span>Sync</span>','sync','new peek')+dest('Threads',1));
+ nav.innerHTML=dest('Pocket',0)+(data.mobile?dest('Threads',1)+button(artwork.peek+'<span>New</span>','New','new peek')+dest('Bots',2)+button(svg(glyphs.length-1)+'Settings','settings'):button(artwork.peek+'<span>Sync</span>','sync','new peek')+dest('Threads',1));
  if(tab==='New'){newChat();return}
  if(selected){const t=item(selected);if(t){enterChat(t,chat);return}selected=''}
  if(tab==='Bots'||tab==='Review'){
@@ -192,23 +226,12 @@ function draw(chat={}){
   main.innerHTML='<h1>'+tab+'</h1>'+(rows.map(task).join('')||'<p>'+(tab==='Bots'?'No bots in Werk.':'Nothing waiting for a decision.')+'</p>');return
  }
  if(tab==='Pocket'||tab==='Running'){
-  const running=data.threads.filter(t=>t.running).sort((a,b)=>Number(b.phase==='review')-Number(a.phase==='review'));
+  const running=chats().filter(t=>t.running).sort((a,b)=>Number(b.phase==='review')-Number(a.phase==='review'));
   const list=rows=>rows.length?'<section class="workspace activityList">'+rows.map(task).join('')+'</section>':'';
   if(tab==='Running'){
    main.innerHTML=button('‹ Pocket','Pocket','pocketBack')+'<h1>Running <span class="countTag">'+running.length+'</span></h1>'+(list(running)||'<p>No threads running.</p>');return
   }
-  const projects=data.spaces.map((w,i)=>{
-   const rows=data.threads.filter(t=>t.workspaceId===w.id);
-   const summary=Object.entries({working:'working',review:'needs you',blocked:'failed',done:'ready',draft:'idle'}).map(([key,label])=>{
-    const count=rows.filter(t=>t.phase===key).length;
-    return count?'<span class="'+key+'Task">'+count+' '+(key==='review'&&count>1?'need you':label)+'</span>':'';
-   }).join('')||'No threads';
-   return button('<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow"><b>'+esc(w.name)+'</b><small>'+summary+'</small></span>›','project:'+i,'row projectStat');
-  }).join('');
-  const recent=data.threads.filter(t=>!t.running).slice(0,3);
-  main.innerHTML=button((running.length?gear:moon)+'<span><b>'+(running.length?running.length+' <span class="typeAccent">running</span>':'All <span class="typeAccent">quiet</span>')+'</b><small>'+(running.length?'View running threads ›':'No threads running')+'</small></span>','Running','pulseHead')+list(running)+
-   (recent.length?'<h2>Recent'+button('All threads ›','Threads')+'</h2>'+list(recent):'')+
-   '<h2>Workspaces</h2><section class="workspace">'+projects+'</section>';return
+  dashboard(running);return
  }
  main.innerHTML=(project?button('‹ All threads','Threads','pocketBack'):'')+'<h1>'+esc(data.spaces.find(w=>w.id===project)?.name||'Threads')+'</h1><input type="search" placeholder="Search threads and workspaces" aria-label="Search">';
  main.innerHTML+='<div id="groups">'+groups()+'</div>';
@@ -246,14 +269,14 @@ document.onclick=async e=>{
  }
  if(k==='logout'){++seq;try{await api('logout');lock();saveRoute(true)}catch{lock('Disconnect on your Mac to revoke this session.')}return}
  if(k==='sync'){await refresh();return}
- if(k.startsWith('w')){const id=data.spaces[+k.slice(1)].id;folded.has(id)?folded.delete(id):folded.add(id);draw();return}
+ if(k.startsWith('w')){const id=data.spaces[+k.slice(1)].id;expanded.has(id)?expanded.delete(id):expanded.add(id);$('#groups').innerHTML=groups();return}
  ++seq;build='';
  if(k.startsWith('t')){selected=chats()[+k.slice(1)].id;saveRoute();await refresh()}
  else{
   selected='';messages=[];
   if(k!=='back'){
    query='';project=k.startsWith('project:')?data.spaces[Number(k.slice(8))].id:'';
-   if(project)folded.delete(project);tab=project?'Threads':k;
+   tab=project?'Threads':k;
   }
   saveRoute(k==='back');if(chatId){endChat();await refresh()}else draw()
  }
