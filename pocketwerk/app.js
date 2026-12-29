@@ -18,23 +18,24 @@ const $=s=>document.querySelector(s), main=$('main'),nav=$('nav');
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 let data,tab='Pocket',selected='',messages=[],query='',seq=0;
 const folded=new Set();
-const sections=['Pocket','Running','Threads','New','Bots','Review','settings'];
+const sections=['Pocket','Running','Threads','New','Bots','Review'];
 let project='',build='';
 function route(){
  const params=new URLSearchParams();if(project)params.set('workspace',project);if(selected)params.set('thread',selected);if(build&&selected)params.set('preview',build);
  return '#/'+tab.toLowerCase()+(params.size?'?'+params:'');
 }
 function saveRoute(replace=false){
- const hash=route();if(location.hash!==hash)history[replace?'replaceState':'pushState'](!replace&&tab==='settings'?{fromPocketwerk:true}:null,'',hash);
+ const hash=route();if(location.hash!==hash)history[replace?'replaceState':'pushState'](null,'',hash);
 }
 function readRoute(){
  const [path,search]=location.hash.slice(2).split('?'),params=new URLSearchParams(search);
  tab=sections.find(s=>s.toLowerCase()===path)||'Pocket';
  project=tab==='Threads'?params.get('workspace')||'':'';
- selected=['New','settings'].includes(tab)?'':params.get('thread')||'';
+ selected=tab==='New'?'':params.get('thread')||'';
  build=selected?params.get('preview')||'':'';
 }
 window.addEventListener('popstate',()=>{
+ settings.close();
  const old=route(),oldTab=tab,oldId=selected,oldProject=project,oldBuild=build;readRoute();
  if(old===route()||!data)return;
  if(oldId&&oldId===selected&&oldTab===tab&&oldProject===project){
@@ -46,11 +47,20 @@ window.addEventListener('popstate',()=>{
  endChat();query='';refresh();scrollTo(0,0);
 });
 const button=(name,key,cls='')=>'<button data-key="'+key+'" class="'+cls+'">'+name+'</button>';
-function header(){ $('header').innerHTML='<span class="flex">'+(tab==='Pocket'?'<span class="homeWord"><i><span class="markAnchor">'+homeMark+'</span>pocket</i><span>werk</span></span>':svg(13)+'pocketwerk')+'</span>'+(data&&!data.mobile?'<small>Read only</small>':'')+toggle()+(data?(tab==='settings'?'<button data-key="closeSettings" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button>':'<button data-key="settings" aria-label="Settings">'+svg(glyphs.length-1)+'</button>'):'') }
+function header(){ $('header').innerHTML='<span class="flex">'+(tab==='Pocket'?'<span class="homeWord"><i><span class="markAnchor">'+homeMark+'</span>pocket</i><span>werk</span></span>':svg(13)+'pocketwerk')+'</span>'+(data&&!data.mobile?'<small>Read only</small>':'')+toggle()+(data?'<button data-key="settings" aria-haspopup="dialog" aria-label="Settings">'+svg(glyphs.length-1)+'</button>':'') }
 let paused=false,retryTimer,checking=false;
+const settings=document.createElement('dialog');
+settings.id='settingsSheet';settings.setAttribute('aria-labelledby','settingsTitle');
+settings.onclick=e=>{if(e.target===settings)settings.close()};
+settings.onclose=()=>settings.replaceChildren();
+document.body.append(settings);
+function openSettings(){
+ settings.innerHTML='<section><div class="flex"><h2 id="settingsTitle">Settings</h2><button data-key="closeSettings" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+connection()+'</section>';
+ if(!settings.open)settings.showModal();
+}
 const veil=document.createElement('dialog');
 veil.id='connectionPause';veil.setAttribute('aria-labelledby','pauseTitle');
-veil.innerHTML=artwork.peek+'<h2 id="pauseTitle">Connection paused</h2><p role="status"></p><button type="button">Try again</button>';
+veil.innerHTML=artwork.peek+'<h2 id="pauseTitle">Connection <span class="typeAccent">paused</span></h2><p role="status"></p><button type="button">Try again</button>';
 veil.oncancel=e=>e.preventDefault();document.body.append(veil);
 function resume(){paused=false;clearTimeout(retryTimer);if(veil.open)veil.close()}
 function pause(){
@@ -84,6 +94,7 @@ async function api(route,body={}){
  finally{clearTimeout(timer)}
 }
 function lock(reason=''){
+ settings.close();
  resume();
  endChat();
  requests=[];data=null;messages=[];selected=query=project=build='';tab='Pocket';folded.clear();header();nav.hidden=true;nav.innerHTML='';
@@ -109,9 +120,9 @@ const requestsFor=()=>chats().filter(t=>t.phase==='review');
 function newChat(){
  document.body.classList.add('chatting');$('header').replaceChildren();
  main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>New thread</b></div>'+toggle()+'</div>'+
- '<div class="blankChat"><div>'+artwork.peek+'<h1>What’s on your mind?</h1><button id="space" aria-haspopup="dialog">Choose a workspace <span>⌄</span></button></div></div>'+
+ '<div class="blankChat"><div>'+artwork.peek+'<h1>What’s on your <span class="typeAccent">mind?</span></h1><button id="space" aria-haspopup="dialog">Choose a workspace <span>⌄</span></button></div></div>'+
  '<div id="dock"><small id="filename"></small>'+messageForm()+'</div>'+
- '<dialog id="spaces" aria-labelledby="spaceTitle"><section><div class="flex"><h2 id="spaceTitle">Choose a workspace</h2><button aria-label="Close" id="closeSpaces"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+
+ '<dialog id="spaces" aria-labelledby="spaceTitle"><section><div class="flex"><h2 id="spaceTitle">Choose a <span class="typeAccent">workspace</span></h2><button aria-label="Close" id="closeSpaces"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+
  (data.spaces.map((w,i)=>'<button class="row" data-space="'+i+'"><span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow">'+esc(w.name)+'</span><span class="chosen">✓</span></button>').join('')||'<p>Enable a workspace in Pocketwerk on your Mac.</p>')+'</section></dialog>';
  const sheet=$('#spaces'),pick=$('#space'),form=$('#send');
  const field=form.querySelector('textarea'),placeholder=field.placeholder;
@@ -130,7 +141,7 @@ function newChat(){
 
 function connection(){
  const l=data.lease;
- return '<h1>Settings</h1><section class="card"><b>'+(data.mobile?'Full access':'Read only')+'</b><p>'+data.spaces.length+' workspaces</p><p>'+(data.mobile?'Trusted in this browser until revoked or inactive for 30 days.':'Read-only access. Trust expires after 30 inactive days.')+'</p>'+(l?'<p>EE forwarding: '+esc(l.state)+'<br>Automatic renewal '+(l.enabled?'on':'paused')+(l.expires?'<br>Expires '+esc(new Date(l.expires).toLocaleString()):'')+'</p>'+(l.enabled?button('Refresh Pocketwerk rule','renew','back'):'')+button('Disable phone access','disable','back'):'')+'</section>'+button('Disconnect this device','logout','primary');
+ return '<div class="card"><b>'+(data.mobile?'Full access':'Read only')+'</b><p>'+data.spaces.length+' workspaces</p><p>'+(data.mobile?'Trusted in this browser until revoked or inactive for 30 days.':'Read-only access. Trust expires after 30 inactive days.')+'</p>'+(l?'<p>EE forwarding: '+esc(l.state)+'<br>Automatic renewal '+(l.enabled?'on':'paused')+(l.expires?'<br>Expires '+esc(new Date(l.expires).toLocaleString()):'')+'</p>'+(l.enabled?button('Refresh Pocketwerk rule','renew','back'):'')+button('Disable phone access','disable','back'):'')+'</div>'+button('Disconnect this device','logout','primary');
 }
 function fromFile(file){return new Promise((resolve,reject)=>{
  if(!file)return resolve();
@@ -174,7 +185,6 @@ function draw(chat={}){
  const dest=(t,i)=>button(svg(i)+t,t,tab===t?'active':'');
  nav.classList.toggle('compactNav',!data.mobile);
  nav.innerHTML=dest('Pocket',0)+(data.mobile?dest('Threads',1)+button(artwork.peek+'<span>New</span>','New','new peek')+dest('Bots',2)+dest('Review',11):button(artwork.peek+'<span>Sync</span>','sync','new peek')+dest('Threads',1));
- if(tab==='settings'){main.innerHTML=connection();return}
  if(tab==='New'){newChat();return}
  if(selected){const t=item(selected);if(t){enterChat(t,chat);return}selected=''}
  if(tab==='Bots'||tab==='Review'){
@@ -196,7 +206,7 @@ function draw(chat={}){
    return button('<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow"><b>'+esc(w.name)+'</b><small>'+summary+'</small></span>›','project:'+i,'row projectStat');
   }).join('');
   const recent=data.threads.filter(t=>!t.running).slice(0,3);
-  main.innerHTML=button((running.length?gear:moon)+'<span><b>'+(running.length?running.length+' running':'All quiet')+'</b><small>'+(running.length?'View running threads ›':'No threads running')+'</small></span>','Running','pulseHead')+list(running)+
+  main.innerHTML=button((running.length?gear:moon)+'<span><b>'+(running.length?running.length+' <span class="typeAccent">running</span>':'All <span class="typeAccent">quiet</span>')+'</b><small>'+(running.length?'View running threads ›':'No threads running')+'</small></span>','Running','pulseHead')+list(running)+
    (recent.length?'<h2>Recent'+button('All threads ›','Threads')+'</h2>'+list(recent):'')+
    '<h2>Workspaces</h2><section class="workspace">'+projects+'</section>';return
  }
@@ -214,26 +224,25 @@ async function refresh(auto=false){const run=++seq;try{
  if(project&&!next.spaces.some(w=>w.id===project))project='';
  if(!next.mobile&&['New','Bots','Review'].includes(tab))tab='Pocket';
  if(build&&!chat.gallery?.some(p=>p.key===build))build='';
- saveRoute(true);messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(build)pageViewer(build);
+ const showSettings=location.hash==='#/settings';
+ saveRoute(true);messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(showSettings)openSettings();if(build)pageViewer(build);
  }catch(e){if(run===seq){if(e.message==='401')lock();else if(e.message==='offline'){if(checking)throw e;pause()}else if(e.message==='404'&&selected){selected='';build='';return refresh()}else inlineError(main,'Could not load this view. Refresh to try again.')}}}
 document.onclick=async e=>{
  if(e.target.closest('#theme')){root.dataset.colorMode=root.dataset.colorMode==='dark'?'light':'dark';if($('.chatTop #theme'))$('.chatTop #theme').outerHTML=toggle();else header();return}
  const k=e.target.closest('[data-key]')?.dataset.key;if(!k||!data||busy)return;
  
+ if(k==='settings')return openSettings();
+ if(k==='closeSettings')return settings.close();
  if(k.startsWith('approve:')||k.startsWith('deny:')){
    const [decision,i]=k.split(':'),req=requests[i];
    if(!req?.mobile||!confirm((decision==='approve'?'Approve once':'Decline')+' in '+item(selected).title+'?'))return;
    return perform(async()=>{await api('act',{kind:'decision',decision,id:selected,requestId:req.requestId,detail:req.detail});await syncChat().catch(handleSyncError)},e.target.closest('.question')||main);
  }
  if(($('#send textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))return;
- if(k==='closeSettings'){
-  if(history.state?.fromPocketwerk)return history.back();
-  tab='Pocket';saveRoute(true);draw();scrollTo(0,0);return
- }
  if(k==='back'&&tab==='New'){tab='Pocket'}
  if(k==='renew'||k==='disable'){
    if(!confirm(k==='renew'?'Refresh only the Pocketwerk UDP 51822 rule?':'Turn off phone access until you re-enable it on the Mac? Your VPN stays on.'))return;
-   return perform(async()=>{if(k==='disable'){await api('act',{kind:'disable',confirm:true});lock('Phone access disabled.')}else{await api('act',{kind:'refresh'});await refresh()}});
+   return perform(async()=>{if(k==='disable'){await api('act',{kind:'disable',confirm:true});lock('Phone access disabled.')}else{await api('act',{kind:'refresh'});await refresh();if(settings.open)openSettings()}},settings);
  }
  if(k==='logout'){++seq;try{await api('logout');lock();saveRoute(true)}catch{lock('Disconnect on your Mac to revoke this session.')}return}
  if(k==='sync'){await refresh();return}
@@ -252,6 +261,6 @@ document.onclick=async e=>{
 };
 const qr=location.hash.match(/^#pair=([0-9a-f]{48})$/);
 window.addEventListener('DOMContentLoaded',()=>{if(qr){history.replaceState(null,'','/');api('pair',{code:qr[1]}).then(refresh).catch(async()=>{await refresh();if(!data)lock('Could not pair. Check your VPN and scan a fresh QR.')})}else{readRoute();refresh()}});
-function poll(){if(paused||checking||document.hidden)return;if(data&&!busy&&!chatId&&($('#send')||tab==='settings'||query)){api('snapshot').catch(handleSyncError);return}if((!chatId||!data?.mobile)&&!busy&&data&&!document.hidden&&!['settings','New'].includes(tab)&&!$('input:focus,textarea:focus')&&!$('textarea')?.value&&!$('input[type=file]')?.value)refresh(true)}
+function poll(){if(paused||checking||document.hidden)return;if(data&&!busy&&!chatId&&($('#send')||settings.open||query)){api('snapshot').catch(handleSyncError);return}if((!chatId||!data?.mobile)&&!busy&&data&&!document.hidden&&tab!=='New'&&!$('input:focus,textarea:focus')&&!$('textarea')?.value&&!$('input[type=file]')?.value)refresh(true)}
 setInterval(poll,7000);
 document.addEventListener('visibilitychange',poll);

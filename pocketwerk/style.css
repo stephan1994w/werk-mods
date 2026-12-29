@@ -306,10 +306,10 @@ body:has(#connectionPause[open]){overflow:hidden}body:has(#connectionPause[open]
 .blankChat{display:grid;place-items:center;text-align:center;overflow:auto;padding:20px}
 .blankChat svg{width:62px}
 .blankChat h1{font-size:clamp(23px,6.8vw,30px);margin:17px 0 21px;letter-spacing:-.04em}
-#space,#closeSpaces{display:inline-flex;align-items:center;justify-content:center;gap:12px;color:var(--ink);background:var(--frost);border:1px solid var(--rim);border-radius:24px;padding:12px 17px;box-shadow:0 2px 14px -8px var(--shade);font-size:15px;max-width:100%;overflow-wrap:anywhere}
+#space,:is(#closeSpaces,#settingsSheet [data-key=closeSettings]){display:inline-flex;align-items:center;justify-content:center;gap:12px;color:var(--ink);background:var(--frost);border:1px solid var(--rim);border-radius:24px;padding:12px 17px;box-shadow:0 2px 14px -8px var(--shade);font-size:15px;max-width:100%;overflow-wrap:anywhere}
 #space span{color:var(--muted);transform:translateY(-2px)}
-#closeSpaces{display:grid;place-items:center;width:40px;height:40px;flex:none;padding:0;line-height:0}
-#closeSpaces svg{display:block;width:18px;height:18px}
+:is(#closeSpaces,#settingsSheet [data-key=closeSettings]){display:grid;place-items:center;width:40px;height:40px;flex:none;padding:0;line-height:0}
+:is(#closeSpaces,#settingsSheet [data-key=closeSettings]) svg{display:block;width:18px;height:18px}
 #dock #send:has(textarea:disabled) .clip{opacity:.45;pointer-events:none}
 #dock #send textarea:disabled{opacity:1;cursor:not-allowed}
 #spaces{max-height:75dvh;color:var(--ink)}
@@ -322,7 +322,24 @@ body:has(#connectionPause[open]){overflow:hidden}body:has(#connectionPause[open]
 
 header .markAnchor{display:inline-block;position:relative;width:28px;height:1ex;vertical-align:baseline}
 header .homeMark{position:absolute;left:0;top:0;width:21px;height:calc(1ex + .23em)}
-header .homeWord{white-space:nowrap;display:inline-flex;align-items:baseline;font:700 20px/1.2 system-ui;letter-spacing:-.8px}
-header .homeWord i{font:italic 400 21px/1.2 Georgia,serif;font-size-adjust:.5;letter-spacing:-.7px;margin-right:.04em}
+header .homeWord{white-space:nowrap;display:inline-flex;align-items:baseline;font:700 20px/1.2 var(--sans);letter-spacing:-.8px}
+header .homeWord i{font:italic 400 21px/1.2 var(--serif);font-size-adjust:.5;letter-spacing:-.7px;margin-right:.04em}
 [data-color-mode=dark] header .homeMark{color:white}
 .meter.readyLight circle:first-child{opacity:.85}
+
+html:has(#settingsSheet[open]){overflow:hidden}
+#settingsSheet{max-height:90dvh;overscroll-behavior:contain}
+#settingsSheet .card{padding:16px;margin:0 0 16px}
+#settingsSheet .card p:last-child{margin-bottom:0}
+#settingsSheet .primary{margin:0;width:100%}
+
+/* Pocketwerk type: serif for short display accents, sans for reading and controls. */
+:root{--serif:Georgia,'Noto Serif',serif;--sans:system-ui,-apple-system,BlinkMacSystemFont,sans-serif}
+body,button,input,select,textarea,header,h1,h2,.hero h1,.workspace .grow.flex,.pulseHead b{font-family:var(--sans)}
+main>h1,.blankChat h1,.pulseHead b{font-weight:700;letter-spacing:-.04em;line-height:1.18}
+main>h2,#settingsTitle,.typeAccent,.chatTop small{font-family:var(--serif);font-style:italic;font-weight:400;font-size-adjust:.5;letter-spacing:-.025em}
+main>h2{font-size:22px;line-height:1.25}
+#settingsTitle{font-size:26px;line-height:1.25}
+.chatTop small{font-size:14px;line-height:1.3;letter-spacing:0}
+.chatTop b,.speaker,.projectStat b{font-family:var(--sans);font-weight:650;letter-spacing:-.02em}
+#rows,#send textarea,#settingsSheet p{font-family:var(--sans);letter-spacing:normal;line-height:1.5}
