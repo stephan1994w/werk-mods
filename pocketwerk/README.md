@@ -7,7 +7,17 @@ Open the Pocketwerk sidebar in Werk. Leave Werk open and your Mac awake. Access 
 
 Check the VPN address matches your Mac app; tunnel detection alone does not identify the provider. Full access is preselected. Choose Read only if preferred, review workspace access, then enable. Read-only shares thread history; full access includes messages, files, all bots and supported approvals with your Mac permissions. New workspaces follow Werk permissions. Pair with your phone camera, not the VPN scanner. Pairing codes expire after two minutes or five attempts. With Tailscale, choose Enable and show QR. Confirm once on the Mac, then scan and open the link. The sidebar updates automatically. Use Switch VPN or Edit access or connection to change settings. Confirming a replacement unpairs all browsers.
 
-HTTP is protected by the VPN, not TLS. Only open the address with the intended VPN active. Trust uses a browser cookie, not a hardware key. It expires after 30 inactive days or revocation. Avoid untrusted devices and shared networks. Only one Mac VPN address and phone peer are accepted. This is a browser app, not an offline installation.
+### Install on Android (Tailscale only)
+
+WireGuard supports browser access, not this installation flow. Keep Tailscale connected and Werk running. The app doesn’t store chats for offline use.
+
+1. Check your Mac’s Tailscale name first. Enable MagicDNS and HTTPS certificates in [Tailscale DNS](https://login.tailscale.com/admin/dns). Certificate records publicly list the hostname, not your chats. No Serve, Funnel or public port is needed.
+2. In the Mac sidebar choose **Enable Android installation**, or select **Android installation (HTTPS)** during Tailscale setup. Confirm the hostname and permissions. Changing the address revokes old pairings.
+3. Scan the new QR with your phone camera and open the HTTPS link in Android Chrome. In Pocketwerk Settings choose **Install Pocketwerk** when offered, or use Chrome’s **Add to Home screen → Install**. A shortcut alone isn’t a standalone installation.
+
+Pocketwerk checks the certificate daily while connected and requests renewal with less than 14 days remaining. If HTTPS fails, check Tailscale DNS and the Mac name. A renamed Mac needs a new setup. Pocketwerk never falls back to HTTP automatically.
+
+In browser-only mode, HTTP is protected by the VPN, not TLS. Only open the address with the intended VPN active. Trust uses a browser cookie, not a hardware key. It expires after 30 inactive days or revocation. Avoid untrusted devices and shared networks. Only one Mac VPN address and phone peer are accepted.
 
 Legacy EE Hub renewal is optional and separate. Previously migrated installations can retain the gateway identifier locally. Renewal requires WireGuard mode. Leave the gateway secret blank unless maintaining an existing compatible EE mapping. Setting it activates checks for the fixed UDP 51822 → 51820 mapping on a matching home gateway. Pause renewal separately from phone access. New profiles do not require this feature.
 

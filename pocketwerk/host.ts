@@ -5,6 +5,9 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {openSync,closeSync,fstatSync,realpathSync,constants} from 'node:fs';
 import {createServer} from 'node:http';
+import {createServer as createSecureServer} from 'node:https';
+import {X509Certificate} from 'node:crypto';
+import {createSecureContext} from 'node:tls';
 import {createHash, randomBytes, randomInt} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
@@ -16,8 +19,28 @@ import {execFile} from 'node:child_process';
 import {existsSync,mkdtempSync,writeFileSync,unlinkSync,rmdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 
-async function discover(){
+function tailscaleBin(){
   const bin=['/Applications/Tailscale.app/Contents/MacOS/Tailscale','/opt/homebrew/bin/tailscale','/usr/local/bin/tailscale'].find(existsSync);
+  return bin;
+}
+async function tlsFor(mac,expected){
+  const bin=tailscaleBin();
+  const run=args=>new Promise((resolve,reject)=>execFile(bin,args,{timeout:60000,maxBuffer:2000000,env:{...process.env,TAILSCALE_BE_CLI:'1'}},(err,out)=>err?reject(Error('Tailscale HTTPS unavailable. Check the VPN and HTTPS certificates.')):resolve(out)));
+  if(!bin)throw Error('Install Tailscale first.');
+  const info=JSON.parse(await run(['status','--json']));
+  const name=info.Self?.DNSName?.replace(/\.$/,'');
+  if(!validName(name)||!info.CertDomains?.includes(name)||!info.Self.TailscaleIPs.includes(mac)||info.BackendState!=='Running'||(expected&&expected!==name))throw Error('Check your Mac name, MagicDNS and HTTPS certificates in Tailscale DNS settings.');
+  if(!expected)return name;
+  const pem=await run(['cert','--min-validity=336h','--cert-file=-','--key-file=-',name]);
+  const cert=new X509Certificate(pem);
+  if(!cert.checkHost(name)||Date.parse(cert.validTo)<=Date.now())throw Error('Invalid Tailscale certificate.');
+  const options={cert:pem,key:pem,minVersion:'TLSv1.2'};
+  createSecureContext(options);
+  return options;
+}
+function validName(name){return typeof name==='string'&&/^[a-z0-9-]+[.][a-z0-9-]+[.]ts[.]net$/.test(name)}
+async function discover(){
+  const bin=tailscaleBin();
   if(!bin)return [];
   const raw=await new Promise(resolve=>execFile(bin,['status','--json'],{timeout:3000,maxBuffer:2000000,env:{...process.env,TAILSCALE_BE_CLI:'1'}},(err,out)=>resolve(err?'':out)));
   try{
@@ -159,26 +182,39 @@ function addresses(mode){
   return Object.entries(networkInterfaces()).filter(([name])=>/^utun\d+$/.test(name)).flatMap(([,ips])=>(ips||[]).map(x=>x.address).filter(ip=>validIP(mode,ip)));
 }
 function valid(c){return c&&validIP(c.mode,c.mac)&&validIP(c.mode,c.peer)&&c.mac!==c.peer&&typeof c.full==='boolean'}
-function setConfig(c){config=valid(c)?c:null;phoneHost=config?config.mac+':43871':'';phoneOrigin=config?'http://'+phoneHost:''}
+function setConfig(c){config=valid(c)&&(!c.dns||(c.mode==='Tailscale'&&validName(c.dns)))?c:null;phoneHost=config?(config.dns||config.mac)+':43871':'';phoneOrigin=config?(config.dns?'https://':'http://')+phoneHost:''}
 function allowed(socket){return config&&socket.localAddress===config.mac&&socket.remoteAddress===config.peer}
 function startPhone(ctx,handle){
-  let stopped=false;
+  let stopped=false,loading=false,nextCheck=0;
   function close(){
-    const old=phoneServer;phoneServer=undefined;pairing=undefined;
+    nextCheck=0;const old=phoneServer;phoneServer=undefined;pairing=undefined;
     old?.close();old?.closeAllConnections();
   }
-  function watch(){
+  async function watch(prepared){
     if(stopped||!config||!addresses(config.mode).includes(config.mac)){if(phoneServer)close();return}
-    if(phoneServer)return;
-    const listener=phoneServer=createServer((req,res)=>{
+    const current=config;
+    if(config.dns&&!prepared){
+      if(loading||Date.now()<nextCheck)return;
+      loading=true;
+      try{prepared=await tlsFor(current.mac,current.dns)}catch{
+        if(config===current)nextCheck=Date.now()+60000;
+        ctx.log.warn('Tailscale certificate unavailable. Retrying HTTPS without falling back to HTTP.');return;
+      }finally{loading=false}
+      if(stopped||config!==current||!addresses(current.mode).includes(current.mac))return;
+    }
+    if(prepared)nextCheck=Date.now()+86400000;
+    if(phoneServer){if(prepared)phoneServer.setSecureContext(prepared);return}
+    const serve=(req,res)=>{
       if(listener!==phoneServer||!allowed(req.socket)){res.writeHead(403);return res.end()}
       return handle(req,res,listener);
-    });
+    };
+    const listener=phoneServer=config.dns?createSecureServer(prepared,serve):createServer(serve);
+    if(config.dns)listener.prependListener('connection',socket=>{if(listener!==phoneServer||!allowed(socket))socket.destroy()});
     listener.requestTimeout=20000;
     listener.on('error',()=>{if(phoneServer===listener){close();ctx.log.warn('Private listener unavailable')}});
     listener.listen(43871,config.mac);
   }
-  function change(c){reset();ctx.storage.set('phoneOff',false);close();ctx.storage.set('connection',c);setConfig(c);watch()}
+  function change(c,prepared){reset();ctx.storage.set('phoneOff',false);close();ctx.storage.set('connection',c);setConfig(c);watch(prepared)}
   disablePhone=()=>change(null);
   ctx.rpc.handle('disable',async()=>{
     if(!await ctx.ui.confirm({title:'Disable Pocketwerk?',message:'Unpair all browsers and stop phone access. Your VPN stays on.',confirmLabel:'Disable and unpair',destructive:true}))return false;
@@ -186,15 +222,18 @@ function startPhone(ctx,handle){
   });
   ctx.rpc.handle('configure',async input=>{
     if(!valid(input)||!addresses(input.mode).includes(input.mac))throw Error('Connect your VPN and check both private addresses.');
-    const {mode,mac,peer,full}=input;
-    if(!await ctx.ui.confirm({title:'Enable Pocketwerk on '+mode+'?',message:'Only '+peer+' can pair with '+mac+'. '+(full?'Allow messages, files, all bot chats and supported approvals using your Mac permissions.':'Read thread history only.')+(devices.size?' Existing pairings will be revoked.':'')+(mode==='Tailscale'?' Scan only with your own phone. Trust expires after 30 inactive days.':''),confirmLabel:mode==='Tailscale'?'Enable and show QR':'Enable'}))return false;
+    const {mode,mac,peer,full}=input,prior=config;
+    const dns=mode==='Tailscale'&&input.https===true?await tlsFor(mac):undefined;
+    if(!await ctx.ui.confirm({title:'Enable Pocketwerk on '+mode+'?',message:(dns?'HTTPS for '+dns+'. This hostname appears in public certificate records. ':'')+'Only '+peer+' can pair with '+mac+'. '+(full?'Allow messages, files, all bot chats and supported approvals using your Mac permissions.':'Read thread history only.')+(devices.size?' Existing pairings will be revoked.':'')+(mode==='Tailscale'?' Scan only with your own phone. Trust expires after 30 inactive days.':''),confirmLabel:mode==='Tailscale'?'Enable and show QR':'Enable'}))return false;
     if(stopped||!addresses(mode).includes(mac))return false;
     if(mode==='Tailscale'){
       const peers=await discover();
       if(stopped)return false;
       if(!peers.some(p=>p.ip===peer&&p.online))throw Error('Phone not online in Tailscale. Refresh and select your phone again.');
     }
-    change({mode,mac,peer,full});
+    const prepared=dns?await tlsFor(mac,dns):undefined;
+    if(stopped||config!==prior||!addresses(mode).includes(mac))return false;
+    change({mode,mac,peer,full,...(dns?{dns}:{})},prepared);
     if(mode!=='Tailscale')return true;
     const listener=phoneServer;
     if(listener&&!listener.listening)await new Promise(resolve=>{
@@ -515,7 +554,7 @@ async function act(ctx,input,session,data,send,after){
 
 const assets = new Map(Object.entries({
   '/':'text/html; charset=utf-8','/preview-frame.html':'text/html; charset=utf-8','/app.js':'text/javascript','/chat.js':'text/javascript','/style.css':'text/css',
-  '/manifest.webmanifest':'application/manifest+json','/icon.png':'image/png','/small.png':'image/png'
+  '/sw.js':'text/javascript','/manifest.webmanifest':'application/manifest+json','/icon.png':'image/png','/small.png':'image/png'
 }));
 let pairing;
 function issuePairing(manual=false){
@@ -547,7 +586,7 @@ function forgetPhones(){
 }
 function reset(){pairing=undefined;devices.clear();saveTrusted();for(const v of viewers)v.stop()}
 function rememberCookie(res,value,seconds){
-  res.setHeader('Set-Cookie','pw-trust='+value+'; HttpOnly; SameSite=Strict; Path=/trusted/; Max-Age='+seconds);
+  res.setHeader('Set-Cookie','pw-trust='+value+'; HttpOnly; SameSite=Strict; Path=/trusted/; Max-Age='+seconds+(config?.dns?'; Secure':''));
 }
 function prune(){
   let expired=false;

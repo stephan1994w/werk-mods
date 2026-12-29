@@ -54,8 +54,30 @@ settings.id='settingsSheet';settings.setAttribute('aria-labelledby','settingsTit
 settings.onclick=e=>{if(e.target===settings)settings.close()};
 settings.onclose=()=>settings.replaceChildren();
 document.body.append(settings);
+let installPrompt;
+function installControls(){
+ const slot=settings.querySelector('#androidInstall');
+ if(!slot)return;
+ slot.replaceChildren();
+ if(location.protocol!=='https:'||!location.hostname.endsWith('.ts.net')||!/Android/i.test(navigator.userAgent)||matchMedia('(display-mode: standalone)').matches)return;
+ const hint=document.createElement('p');
+ hint.textContent='In Chrome, choose Add to Home screen, then Install. Keep Tailscale connected to use Pocketwerk.';
+ if(!installPrompt){slot.append(hint);return}
+ const install=document.createElement('button');install.className='primary';install.textContent='Install Pocketwerk';
+ install.onclick=async()=>{
+  const prompt=installPrompt;installPrompt=null;install.disabled=true;
+  try{await prompt.prompt();await prompt.userChoice}catch{}finally{installControls()}
+ };
+ slot.append(install);
+}
+if(location.protocol==='https:'&&location.hostname.endsWith('.ts.net')){
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+ addEventListener('beforeinstallprompt',e=>{if(/Android/i.test(navigator.userAgent)){e.preventDefault();installPrompt=e;installControls()}});
+ addEventListener('appinstalled',()=>{installPrompt=null;settings.querySelector('#androidInstall')?.replaceChildren()});
+}
 function openSettings(){
- settings.innerHTML='<section><div class="flex"><h2 id="settingsTitle">Settings</h2><button data-key="closeSettings" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+connection()+'</section>';
+ settings.innerHTML='<section><div class="flex"><h2 id="settingsTitle">Settings</h2><button data-key="closeSettings" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+connection()+'<div id="androidInstall"></div></section>';
+ installControls();
  if(!settings.open)settings.showModal();
 }
 const veil=document.createElement('dialog');

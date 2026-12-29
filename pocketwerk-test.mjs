@@ -8,14 +8,14 @@ const source=readFileSync(url,'utf8').replace(/^import .*$/gm,'').replaceAll('im
 const servers={},rpc={},store=new Map(),events=[{type:'turn.started',text:'Hello'},{type:'approval.request',requestId:'pending',action:{kind:'exec',command:'echo ok'}}];
 let code,delivered=[],decided=[];
 function createServer(handle){return Object.assign(new EventEmitter(),{handle,listen(port,ip,cb){servers[ip]=this;this.listening=true;cb?.()},close(){this.listening=false},closeAllConnections(){}})}
-let queueSocket;const deps={process,execFile:(bin,args,opts,cb)=>{assert.equal(opts.env.TAILSCALE_BE_CLI,'1');cb(null,JSON.stringify({BackendState:'Running',Self:{TailscaleIPs:['100.70.1.1']},Peer:{a:{HostName:'Phone',OS:'android',Online:true,TailscaleIPs:['100.70.1.2']},b:{OS:'iOS',Online:false,TailscaleIPs:['100.70.1.3']}}}))},generateKeyPairSync,isIPv4,existsSync:()=>true,mkdtempSync,writeFileSync,unlinkSync,rmdirSync,tmpdir,realpathSync:p=>p,constants:{O_RDONLY:0,O_NOFOLLOW:1,O_NONBLOCK:2},openSync:()=>77,fstatSync:()=>({size:4,nlink:1,isFile:()=>true}),closeSync:()=>{},homedir:()=>"/test",join:(...args)=>args.join("/"),createConnection:()=>queueSocket=Object.assign(new EventEmitter(),{setEncoding(){},destroy(){}}),createHash,url,createServer,readFileSync:(p,...args)=>p===77?Buffer.from("test"):readFileSync(p,...args),randomBytes,randomInt,networkInterfaces:()=>({utun1:[{address:'10.42.9.1'},{address:'100.70.1.1'}]})};
+let queueSocket,certOK=true;const deps={process,createSecureServer:(opts,handle)=>{assert.equal(opts.minVersion,'TLSv1.2');return createServer(handle)},createSecureContext:()=>{},X509Certificate:class{validTo='2099-01-01';checkHost(){return true}},execFile:(bin,args,opts,cb)=>{assert.equal(opts.env.TAILSCALE_BE_CLI,'1');if(args[0]==='cert')return cb(!certOK,'fixture');cb(null,JSON.stringify({BackendState:'Running',CertDomains:['phone.test.ts.net'],Self:{DNSName:'phone.test.ts.net.',TailscaleIPs:['100.70.1.1']},Peer:{a:{HostName:'Phone',OS:'android',Online:true,TailscaleIPs:['100.70.1.2']},b:{OS:'iOS',Online:false,TailscaleIPs:['100.70.1.3']}}}))},generateKeyPairSync,isIPv4,existsSync:()=>true,mkdtempSync,writeFileSync,unlinkSync,rmdirSync,tmpdir,realpathSync:p=>p,constants:{O_RDONLY:0,O_NOFOLLOW:1,O_NONBLOCK:2},openSync:()=>77,fstatSync:()=>({size:4,nlink:1,isFile:()=>true}),closeSync:()=>{},homedir:()=>"/test",join:(...args)=>args.join("/"),createConnection:()=>queueSocket=Object.assign(new EventEmitter(),{setEncoding(){},destroy(){}}),createHash,url,createServer,readFileSync:(p,...args)=>p===77?Buffer.from("test"):readFileSync(p,...args),randomBytes,randomInt,networkInterfaces:()=>({utun1:[{address:'10.42.9.1'},{address:'100.70.1.1'}]})};
 const boot=()=>Function(...Object.keys(deps),source)(...Object.values(deps));
 let mod=boot();
 const rows=[{id:'visible',workspaceId:'a',running:true},{id:'hidden',workspaceId:'b'}];
 store.set('excluded',['b']);store.set('renewWireGuard',false);
 let notify;const ctx={onThreadEvent(fn){notify=fn},storage:{get:k=>store.get(k),set:(k,v)=>store.set(k,v)},settings:{get(){},onChange(){}},ui:{registerCommand(){},registerPanel(){},confirm:async o=>{code=o.message.match(/Enter (\d{8})/)?.[1];return true}},rpc:{handle:(k,h)=>rpc[k]=h},workspace:{onEnabledChange(){},isEnabled:()=>true,workspaces:()=>[{id:'a'},{id:'b'}],threads:()=>rows},threads:{events:id=>id==='visible'?events:[],running:id=>id==='visible',respondApproval:(id,x)=>decided.push(x),create:async x=>{const t={...x,id:'created'};rows.push(t);return t},saveAttachment:async(id,f)=>({name:f.name})},bots:{all:()=>[{threadId:'bot',name:'Test'}],deliver:(id,p)=>{delivered.push([id,p]);return id==='visible'?'queue-id':null}}};
 const ip='10.42.9.1',host=ip+':43871';let token='';
-async function post(path,input={},peer='10.42.9.2',origin='http://10.42.9.1:43871',ip='10.42.9.1',host=ip+':43871'){const req={method:'POST',url:'/trusted/'+path,headers:{origin,host,'content-type':'application/json',cookie:token},socket:{remoteAddress:peer,localAddress:ip},setEncoding(){},async *[Symbol.asyncIterator](){yield JSON.stringify(input)}};const res=Object.assign(new EventEmitter(),{setHeader(k,v){if(k==='Set-Cookie'){assert.match(v,/HttpOnly; SameSite=Strict; Path=\/trusted\//);token=v.split(';')[0]}},chunks:[],write(raw){if(raw.trim())this.chunks.push(JSON.parse(raw))},writeHead(n){this.status=n},end(raw){this.ended=true;this.data=raw&&JSON.parse(raw);this.emit('finish')}});await servers[ip].handle(req,res);return res}
+async function post(path,input={},peer='10.42.9.2',origin='http://10.42.9.1:43871',ip='10.42.9.1',host=ip+':43871'){const req={method:'POST',url:'/trusted/'+path,headers:{origin,host,'content-type':'application/json',cookie:token},socket:{remoteAddress:peer,localAddress:ip},setEncoding(){},async *[Symbol.asyncIterator](){yield JSON.stringify(input)}};const res=Object.assign(new EventEmitter(),{setHeader(k,v){if(k==='Set-Cookie'){assert.match(v,/HttpOnly; SameSite=Strict; Path=\/trusted\//);assert.equal(v.includes('; Secure'),origin.startsWith('https:'));token=v.split(';')[0]}},chunks:[],write(raw){if(raw.trim())this.chunks.push(JSON.parse(raw))},writeHead(n){this.status=n},end(raw){this.ended=true;this.data=raw&&JSON.parse(raw);this.emit('finish')}});await servers[ip].handle(req,res);return res}
 await mod.onStart(ctx);
 try{
  assert.equal(Object.keys(servers).length,0);
@@ -38,6 +38,15 @@ try{
  assert.equal((await scan('100.70.1.2')).status,200);
  assert.equal((await scan('100.70.1.2')).status,401);
  assert.equal((await rpc.control()).expires,0);
+ const secure={mode:'Tailscale',mac:'100.70.1.1',peer:'100.70.1.2',full:false,https:true};
+ certOK=false;await assert.rejects(rpc.configure(secure),/HTTPS unavailable/);
+ assert.equal((await rpc.control()).phone,'http://100.70.1.1:43871');certOK=true;
+ const secureQR=await rpc.configure(secure),name='phone.test.ts.net:43871';
+ assert.ok(secureQR.link.startsWith('https://'+name+'/#pair='));
+ const pairTLS=(peer,origin)=>post('pair',{code:secureQR.link.split('=')[1]},peer,origin,secure.mac,name);
+ assert.equal((await pairTLS(secure.peer,'http://'+name)).status,403);
+ assert.equal((await pairTLS('100.70.1.3','https://'+name)).status,403);
+ assert.equal((await pairTLS(secure.peer,'https://'+name)).status,200);
  await rpc.configure({...c,full:false});assert.ok(!servers['100.70.1.1'].listening);
  await rpc.pairDevice({manual:true});assert.equal((await post('pair',{code})).status,200);
  assert.equal((await post('act',{kind:'send'})).status,404);
