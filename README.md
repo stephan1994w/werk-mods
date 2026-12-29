@@ -22,7 +22,7 @@ Werk needs access to the repository and permission to write to your Mac’s mods
 
 | Mod | What it adds | Requires |
 | --- | --- | --- |
-| [Pocketwerk](#pocketwerk) | Open threads, chat with bots and install on Android (Tailscale only) | Tailscale or WireGuard |
+| [Pocketwerk](#pocketwerk) | **Take Werk with you.** Start a thread on your phone, follow live progress, chat with bots and review previews. Approve the next step without going back to your Mac. | Tailscale or WireGuard. Android installation requires Tailscale. |
 | [Git Graph](#git-graph) | A visual history of commits, branches and merges | Git |
 | [Subscription Usage](#subscription-usage) | Claude and ChatGPT usage limits and reset times | CodexBar CLI |
 | [Thread Groups](#thread-groups) | Custom groups and sidebar badges for each project | No extra tools |
