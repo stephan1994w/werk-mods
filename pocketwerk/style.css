@@ -320,6 +320,8 @@ body:has(#connectionPause[open]){overflow:hidden}body:has(#connectionPause[open]
 .projectStat small{white-space:normal;gap:4px 10px}
 .projectStat small span{font-size:12px}
 
-header .homeMark{width:27px;height:25px;flex:none}
+header .homeMark{width:25px;height:22.5px;flex:none;transform:translateY(1px)}
+header .homeWord{display:inline-flex;align-items:baseline;font:700 20px/1.2 system-ui;letter-spacing:-.8px}
+header .homeWord i{font:italic 400 25px/1.2 Georgia,serif;letter-spacing:-1px;margin-right:.04em}
 [data-color-mode=dark] header .homeMark{color:white}
 .meter.readyLight circle:first-child{opacity:.85}
