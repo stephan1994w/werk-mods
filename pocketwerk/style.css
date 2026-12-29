@@ -308,7 +308,10 @@ body:has(#connectionPause[open]){overflow:hidden}body:has(#connectionPause[open]
 .blankChat h1{font-size:clamp(23px,6.8vw,30px);margin:17px 0 21px;letter-spacing:-.04em}
 #space,#closeSpaces{display:inline-flex;align-items:center;justify-content:center;gap:12px;color:var(--ink);background:var(--frost);border:1px solid var(--rim);border-radius:24px;padding:12px 17px;box-shadow:0 2px 14px -8px var(--shade);font-size:15px;max-width:100%;overflow-wrap:anywhere}
 #space span{color:var(--muted);transform:translateY(-2px)}
-#closeSpaces{width:36px;height:36px;padding:0;font-size:21px}
+#closeSpaces{display:grid;place-items:center;width:40px;height:40px;flex:none;padding:0;line-height:0}
+#closeSpaces svg{display:block;width:18px;height:18px}
+#dock #send:has(textarea:disabled) .clip{opacity:.45;pointer-events:none}
+#dock #send textarea:disabled{opacity:1;cursor:not-allowed}
 #spaces{max-height:75dvh;color:var(--ink)}
 #spaces section{padding:20px 20px max(22px,env(safe-area-inset-bottom))}
 #spaces .row{gap:12px;min-height:56px;font-size:16px}

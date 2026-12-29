@@ -111,16 +111,20 @@ function newChat(){
  main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>New thread</b></div>'+toggle()+'</div>'+
  '<div class="blankChat"><div>'+artwork.peek+'<h1>What’s on your mind?</h1><button id="space" aria-haspopup="dialog">Choose a workspace <span>⌄</span></button></div></div>'+
  '<div id="dock"><small id="filename"></small>'+messageForm()+'</div>'+
- '<dialog id="spaces" aria-labelledby="spaceTitle"><section><div class="flex"><h2 id="spaceTitle">Choose a workspace</h2><button aria-label="Close" id="closeSpaces">×</button></div>'+
+ '<dialog id="spaces" aria-labelledby="spaceTitle"><section><div class="flex"><h2 id="spaceTitle">Choose a workspace</h2><button aria-label="Close" id="closeSpaces"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+
  (data.spaces.map((w,i)=>'<button class="row" data-space="'+i+'"><span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow">'+esc(w.name)+'</span><span class="chosen">✓</span></button>').join('')||'<p>Enable a workspace in Pocketwerk on your Mac.</p>')+'</section></dialog>';
- const sheet=$('#spaces'),pick=$('#space');
+ const sheet=$('#spaces'),pick=$('#space'),form=$('#send');
+ const field=form.querySelector('textarea'),placeholder=field.placeholder;
+ for(const control of form.elements)control.disabled=true;
+ field.placeholder='Choose a workspace first';
  pick.onclick=()=>sheet.showModal();$('#closeSpaces').onclick=()=>sheet.close();
  sheet.onclick=e=>{
   if(e.target===sheet)return sheet.close();
   const row=e.target.closest('[data-space]');if(!row)return;
   pick.value=row.dataset.space;pick.innerHTML=esc(data.spaces[pick.value].name)+' <span>⌄</span>';
   sheet.querySelectorAll('[data-space]').forEach(el=>el.setAttribute('aria-pressed',String(el===row)));
-  sheet.close();$('#send textarea').focus();
+  for(const control of form.elements)control.disabled=false;
+  field.placeholder=placeholder;sheet.close();field.focus();
  };
 }
 
