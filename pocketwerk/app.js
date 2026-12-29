@@ -25,7 +25,7 @@ function route(){
  return '#/'+tab.toLowerCase()+(params.size?'?'+params:'');
 }
 function saveRoute(replace=false){
- const hash=route();if(location.hash!==hash)history[replace?'replaceState':'pushState'](null,'',hash);
+ const hash=route();if(location.hash!==hash)history[replace?'replaceState':'pushState'](!replace&&tab==='settings'?{fromPocketwerk:true}:null,'',hash);
 }
 function readRoute(){
  const [path,search]=location.hash.slice(2).split('?'),params=new URLSearchParams(search);
@@ -46,7 +46,7 @@ window.addEventListener('popstate',()=>{
  endChat();query='';refresh();scrollTo(0,0);
 });
 const button=(name,key,cls='')=>'<button data-key="'+key+'" class="'+cls+'">'+name+'</button>';
-function header(){ $('header').innerHTML='<span class="flex">'+(tab==='Pocket'?'<span class="homeWord"><i><span class="markAnchor">'+homeMark+'</span>pocket</i><span>werk</span></span>':svg(13)+'pocketwerk')+'</span><small>'+(data?.mobile?'Private':data?'Read only':'')+'</small>'+toggle()+(data?button(svg(glyphs.length-1),'settings'):'') }
+function header(){ $('header').innerHTML='<span class="flex">'+(tab==='Pocket'?'<span class="homeWord"><i><span class="markAnchor">'+homeMark+'</span>pocket</i><span>werk</span></span>':svg(13)+'pocketwerk')+'</span>'+(data&&!data.mobile?'<small>Read only</small>':'')+toggle()+(data?(tab==='settings'?'<button data-key="closeSettings" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button>':'<button data-key="settings" aria-label="Settings">'+svg(glyphs.length-1)+'</button>'):'') }
 let paused=false,retryTimer,checking=false;
 const veil=document.createElement('dialog');
 veil.id='connectionPause';veil.setAttribute('aria-labelledby','pauseTitle');
@@ -226,6 +226,10 @@ document.onclick=async e=>{
    return perform(async()=>{await api('act',{kind:'decision',decision,id:selected,requestId:req.requestId,detail:req.detail});await syncChat().catch(handleSyncError)},e.target.closest('.question')||main);
  }
  if(($('#send textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))return;
+ if(k==='closeSettings'){
+  if(history.state?.fromPocketwerk)return history.back();
+  tab='Pocket';saveRoute(true);draw();scrollTo(0,0);return
+ }
  if(k==='back'&&tab==='New'){tab='Pocket'}
  if(k==='renew'||k==='disable'){
    if(!confirm(k==='renew'?'Refresh only the Pocketwerk UDP 51822 rule?':'Turn off phone access until you re-enable it on the Mac? Your VPN stays on.'))return;
