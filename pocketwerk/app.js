@@ -172,6 +172,7 @@ function lock(reason=''){
 const attentionLabels=new Map([['blocked','Failed'],['context-full','Context full'],['step-limit','Step limit reached'],['interrupted','Interrupted']]);
 function task(t,hasBranch=false){
  const warning=attentionLabels.get(t.phase);
+ const tone=warning&&t.phase!=='blocked'?'review':t.phase;
  const phase=warning?'blocked':t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',blocked:'M18 13v7m0 4v.1'}[phase];
  const ring=phase==='done'?'<svg class="meter readyLight" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="6" fill="currentColor"/></svg>':'<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
  const date=new Date(t.updatedAt);
@@ -181,13 +182,13 @@ function task(t,hasBranch=false){
  const workspace=!t.bot&&data.spaces.find(w=>w.id===t.workspaceId)?.name;
  const label=workspace?'<span class="threadSpace">'+esc(workspace)+'</span>':'';
  const stamp=tab==='Threads'||tab==='Review'?'<time>'+esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</time>':'';
- return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+(warning||({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready'})[phase])+'</strong>'+(t.bot?' Bot chat':label+stamp)+'</small></span>'+owner+(hasBranch===true?'':'›'),'t'+chats().indexOf(t),'row task '+phase+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
+ return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+(warning||({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready'})[phase])+'</strong>'+(t.bot?' Bot chat':label+stamp)+'</small></span>'+owner+(hasBranch===true?'':'›'),'t'+chats().indexOf(t),'row task '+tone+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
 }
 function spaceIcon(i){return '<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span>'}
 function spaceStatus(rows){
  const waiting=rows.filter(t=>t.phase==='review').length,working=rows.filter(t=>t.running).length;
  const attention=rows.filter(t=>attentionLabels.has(t.phase)).length;
- return waiting?'<span class="reviewTask">'+waiting+' waiting</span>':working?'<span class="workingTask">'+working+' working</span>':attention?'<span class="blockedTask">'+attention+' needing attention</span>':rows.length+(rows.length===1?' thread':' threads');
+ return waiting?'<span class="reviewTask">'+waiting+' waiting</span>':working?'<span class="workingTask">'+working+' working</span>':attention?'<span class="'+(rows.some(t=>t.phase==='blocked')?'blockedTask':'reviewTask')+'">'+attention+' needing attention</span>':rows.length+(rows.length===1?' thread':' threads');
 }
 // Preserve activity order: the first active descendant brings its family forward.
 const pocketOpen=new Map(),directoryClosed=new Set();

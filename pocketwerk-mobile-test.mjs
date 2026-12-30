@@ -37,6 +37,18 @@ try{
  await page.waitForSelector('.glance');
  const text=await page.locator('main').textContent();
  for(const label of ['Context full','Step limit reached','Interrupted','need attention'])assert.ok(text.includes(label),label);
+ for(const mode of ['light','dark']){
+  const colors=await page.evaluate(mode=>{
+   document.documentElement.dataset.colorMode=mode;
+   const sample=document.createElement('div');document.body.append(sample);
+   const values=['context-full','step-limit','interrupted','blocked','review'].map(phase=>{
+    sample.innerHTML=task({...data.threads[0],phase});
+    return getComputedStyle(sample.querySelector('strong')).color;
+   });
+   sample.remove();return values;
+  },mode);
+  assert.deepEqual(colors.slice(0,3),Array(3).fill(colors[4]));assert.notEqual(colors[3],colors[4]);
+ }
  for(const tab of ['Bots','Threads']){
   await page.click(`[data-key="${tab}"]`);
   await page.click('[data-key="New"]');
