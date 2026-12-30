@@ -4,12 +4,6 @@
 
 [Install with Werk](#install-with-werk-on-macos) &nbsp; | &nbsp; [Download Pocketwerk only](https://github.com/stephan1994w/werk-mods/releases/download/pocketwerk-preview-1/pocketwerk.zip) &nbsp; | &nbsp; [Other Werk mods](#other-werk-mods)
 
-<p align="center">
-  <img src="docs/images/home.png" width="270" alt="Pocketwerk home showing running threads, a pending decision, bots and workspaces">
-  &nbsp;&nbsp;
-  <img src="docs/images/thread.png" width="270" alt="A thread with a branch menu preview and a choice of actions to keep">
-</p>
-
 An unofficial macOS preview. You’ll need n8n Werk running on an awake Mac, a phone browser and a private connection through [Tailscale](https://tailscale.com/download) or [WireGuard](https://www.wireguard.com/install/). No separate phone app required.
 
 ## Install with Werk on macOS
@@ -19,6 +13,12 @@ Paste this into a Werk chat on your Mac. You don’t need to install the other m
 ```text
 Install only Pocketwerk from https://github.com/stephan1994w/werk-mods/tree/main/pocketwerk. Follow INSTALL.md in the repo root. Review the code and permissions with me before installing, back up any existing copy, verify it works and help me pair my phone.
 ```
+
+<p align="center">
+  <img src="docs/images/home.png" width="270" alt="Pocketwerk home showing running threads, a pending decision, bots and workspaces">
+  &nbsp;&nbsp;
+  <img src="docs/images/thread.png" width="270" alt="A thread with a branch menu preview and a choice of actions to keep">
+</p>
 
 <details>
 <summary>Prefer to install manually? Download just Pocketwerk.</summary>
