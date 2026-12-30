@@ -449,11 +449,25 @@ function queuedPreview(ctx,id,ref,send){
  }catch{return send(404)}finally{if(fd!==undefined)closeSync(fd)}
 }
 function pageKey(id){return [2166136261,84696351].map(seed=>{let n=seed;for(let i=0;i<id.length;i++)n=Math.imul(n^id.charCodeAt(i),16777619)>>>0;return n.toString(16).padStart(8,'0')}).join('')}
+// Drop whole withdrawn exchanges before truncation, including any steps and previews.
+function transcriptEvents(events){
+ if(!events.some(e=>e.type==='turn.finished'&&e.withdrawn))return events;
+ const kept=[];let start=-1;
+ for(const e of events){
+  if(e.type==='turn.started')start=kept.length;
+  if(e.type==='turn.finished'){
+   if(e.withdrawn){if(start>=0)kept.length=start;start=-1;continue}
+   start=-1;
+  }
+  kept.push(e);
+ }
+ return kept;
+}
 // Derive the catalog only from successful page calls in this authorized thread.
-function pageCatalog(ctx,id){
+function pageCatalog(ctx,id,events=null){
  const calls=new Map(),pages=[];
  if(ctx.storage.get('history')===false)return pages;
- for(const e of ctx.threads.events(id)??[]){
+ for(const e of events??transcriptEvents(ctx.threads.events(id)??[])){
   if(typeof e.callId!=='string')continue;
   if(e.type==='tool.started'&&/(^|[.:/])show_page$/.test(e.tool)&&e.input?.title)calls.set(e.callId,e.input);
   if(e.type!=='tool.finished'||!calls.has(e.callId)||e.ok===false||e.denied)continue;
@@ -498,15 +512,18 @@ function servePage(ctx,input,send){
 function conversation(ctx,id){
   const running=ctx.threads.running(id);
   if(ctx.storage.get('history')===false)return {running,requests:[],messages:[{role:'Pocketwerk',text:'Messages disabled on Mac.'}]};
-  const events=ctx.threads.events(id)??[],messages=[],tools=new Map();
+  const events=transcriptEvents(ctx.threads.events(id)??[]),messages=[],tools=new Map();
   let reply,started,turn=0;
   const endSteps=()=>{for(const m of tools.values())if(m.status==='working')m.status='ended';tools.clear();cards.clear()};
-  const cards=new Map(),gallery=pageCatalog(ctx,id).reverse(),byKey=new Map(gallery.map(p=>[p.key,p]));
+  const cards=new Map(),gallery=pageCatalog(ctx,id,events).reverse(),byKey=new Map(gallery.map(p=>[p.key,p]));
   const short=(x,n=220)=>typeof x==='string'?x.slice(0,n):'';
   for(const e of events){
     if(e.type==='assistant.delta'&&typeof e.text==='string'){
       if(!reply){reply={role:'Werk',text:''};messages.push(reply)}
       reply.text+=e.text;
+    }else if(e.type==='turn.replied'){
+      reply=null;
+      if(typeof e.text==='string')messages.push({role:'Werk',text:e.text});
     }else if(e.type==='turn.started'||e.type==='turn.steered'){
       reply=null;
       if(e.type==='turn.started'){endSteps();started=e.at;turn=e.at??turn+1}
@@ -747,10 +764,13 @@ function phaseOf(events,running){
 function historyFor(ctx,id){
   const messages=[];
   let reply;
-  for(const e of ctx.threads.events(id)??[]){
+  for(const e of transcriptEvents(ctx.threads.events(id)??[])){
     if(e.type==='assistant.delta'&&typeof e.text==='string'){
       if(!reply){reply={role:'Werk',text:''};messages.push(reply)}
       if(reply.text.length<12000)reply.text=(reply.text+e.text).slice(0,12000);
+    }else if(e.type==='turn.replied'){
+      reply=undefined;
+      if(typeof e.text==='string')messages.push({role:'Werk',text:e.text.slice(0,12000)});
     }else if(['turn.started','turn.steered'].includes(e.type)){
       reply=undefined;
       if(typeof e.text==='string'&&e.typed!==false)messages.push({role:'You',text:e.text.slice(0,12000)});

@@ -124,6 +124,14 @@ try{
  await status('chat',{id:'visible'},503);await status('thread',{id:'visible'},503);
  queueSocket.write=write;queueSocket.write(held);
  await status('chat',{id:'visible'},200);await status('chat',{id:'archived'},404);
+ const savedEvents=events.splice(0);
+ const transcripts=async()=>[(await status('chat',{id:'visible'},200)).messages,await status('thread',{id:'visible'},200)];
+ events.push({type:'turn.started',text:'kept',typed:true},{type:'assistant.delta',text:'before'},
+  {type:'turn.replied',text:'quick'},{type:'assistant.delta',text:'after'},{type:'turn.finished',status:'completed'},
+  {type:'turn.started',text:'removed'},...Array(45).fill({type:'turn.steered',text:'gone'}),
+  {type:'turn.finished',status:'cancelled',withdrawn:true});
+ for(const list of await transcripts())assert.deepEqual(list.map(m=>m.text),['kept','before','quick','after']);
+ events.splice(0,events.length,...savedEvents);
  const s=await status('snapshot',{},200);assert.equal(s.threads.length,1);assert.equal(s.bots.length,1);assert.equal(s.threads[0].botName,"Scout");
  rows.push({id:'child',workspaceId:'a',startedBy:'visible'},{id:'orphan',workspaceId:'a',startedBy:'archived'});
  await restart();
