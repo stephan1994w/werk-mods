@@ -15,8 +15,8 @@ let queueSocket,certOK=true;const deps={process,createSecureServer:(opts,handle)
 if(name!=='listWorkspaceThreads'){
  let value;
  if(name==='getEarlierThreadEvents'){
-  reads++;assert.deepEqual(JSON.parse(line).args.slice(1),[2147483647,500]);
-  onRead?.();value={events:disk};
+  reads++;const [,before,limit]=JSON.parse(line).args;assert.equal(before,2147483647);
+  onRead?.();value={events:disk?.slice(-limit)};
  }else if(name==='getSettings')value=fakeSettings;
  else if(name==='settings'){change=space;value=fakeSettings}
  else if(name==='startChatGptSignIn'){assert.equal(space,'secret-id');value={sessionId:'private',authorizeUrl:'https://auth.openai.com/api/accounts/authorize?state=demo'}}
@@ -126,7 +126,10 @@ try{
  queueSocket.write=line=>{held=line};
  queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n');
  await status('chat',{id:'visible'},503);await status('thread',{id:'visible'},503);
- queueSocket.write=write;queueSocket.write(held);
+ queueSocket.emit('data',JSON.stringify({t:'reply',id:JSON.parse(held).id,value:{threads:[],hasMore:true}})+'\n');
+ await status('snapshot',{},503);
+ queueSocket.write=write;queueSocket.emit('data','{"t":"push","name":"appStateChanged"}\n');
+ await new Promise(resolve=>setTimeout(resolve,400));
  await status('chat',{id:'visible'},200);await status('chat',{id:'archived'},404);
  const savedEvents=events.splice(0);
  const transcripts=async()=>[(await status('chat',{id:'visible'},200)).messages,await status('thread',{id:'visible'},200)];
@@ -148,7 +151,11 @@ try{
  assert.equal(cold.chunks.at(-1).messages.at(-1).text,'Live reply');cold.emit('close');
  events.length=0;onRead=()=>store.set('history',false);
  await status('chat',{id:'visible'},404);onRead=null;store.set('history',true);
- disk=null;await status('chat',{id:'visible'},503);
+ disk=null;await status('chat',{id:'visible'},502);
+ disk=[{type:'turn.started'},...Array(499).fill({type:'assistant.delta',text:'withdrawn'}),{type:'turn.finished',withdrawn:true}];
+ for(const list of await transcripts())assert.deepEqual(list,[]);
+ disk=[{type:'tool.result',text:'x'.repeat(4000001)},...Array(100).fill({type:'assistant.delta',text:'a'})];
+ const beforeRetry=reads;await status('chat',{id:'visible'},200);assert.equal(reads,beforeRetry+2);
  disk=[];for(const list of await transcripts())assert.deepEqual(list,[]);
  events.push({type:'turn.started',text:'kept',typed:true},{type:'assistant.delta',text:'before'},
   {type:'turn.replied',text:'quick'},{type:'assistant.delta',text:'after'},{type:'turn.finished',status:'completed'},

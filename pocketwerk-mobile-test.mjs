@@ -95,7 +95,10 @@ try{
  assert.ok(await page.locator('#log').evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop<2));
  // At the history limit a long row drops out and all later indices shift.
  messages.splice(0,messages.length,...Array.from({length:40},(_,seq)=>({role:'Werk',seq,text:seq===0?'Tall row '.repeat(40):'Repeated text'})));
+ snapshot.threads.forEach(t=>t.title='Renamed');snapshot.spaces[0].name='New workspace';
  await page.evaluate(()=>refresh(true));
+ assert.equal(await page.textContent('.chatTop b'),'Renamed');
+ assert.equal(await page.textContent('.chatTop small'),'New workspace');
  const anchor=()=>page.evaluate(()=>{
   const log=document.querySelector('#log'),top=log.getBoundingClientRect().top;
   const i=[...document.querySelector('#rows').children].findIndex(row=>row.getBoundingClientRect().bottom>top);

@@ -420,7 +420,7 @@ function draw(chat={}){
 async function refresh(auto=false){const run=++seq;try{
  const next=await api('snapshot');if(run!==seq)return;
  next.threads.sort((a,b)=>Number(b.running)-Number(a.running)||new Date(b.updatedAt)-new Date(a.updatedAt));
- const thread=selected&&[...next.threads,...(next.bots||[])].some(t=>t.id===selected);
+ const thread=selected&&[...next.threads,...(next.bots||[])].find(t=>t.id===selected);
  let chat={};
  if(thread){
   const loading=document.createElement('p');loading.setAttribute('role','status');loading.textContent='Loading messages…';
@@ -436,7 +436,11 @@ async function refresh(auto=false){const run=++seq;try{
  const showSettings=location.hash==='#/settings';
  saveRoute(true);
  // Update the existing log in place so paint can honor the reader's follow state.
- if(thread&&!next.mobile&&chatId===selected&&!$('#send')){paint(chat);return}
+ if(thread&&!next.mobile&&chatId===selected&&!$('#send')){
+  $('.chatTop b').textContent=thread.title||'Untitled';
+  $('.chatTop small').textContent=thread.bot?'Bot':data.spaces.find(w=>w.id===thread.workspaceId)?.name||'';
+  paint(chat);return
+ }
  messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(showSettings)openSettings();if(build)pageViewer(build);
  }catch(e){if(run===seq){if(e.message==='401')lock();else if(e.message==='offline'){if(checking)throw e;pause()}else if(e.message==='404'&&selected){selected='';build='';return refresh()}else inlineError(main,'Could not load this view. Refresh to try again.')}}}
 document.onclick=async e=>{

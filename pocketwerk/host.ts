@@ -372,11 +372,11 @@ function watchQueues(ctx){
  const connect=()=>{
   let buffer='',hello=false,skip=false,serial=0,refreshTimer,indexTimer;
   const pending=new Map(),calls=new Map();
-  desktop=(name,args)=>new Promise((resolve,reject)=>{
+  desktop=(name,args,timeout=25000)=>new Promise((resolve,reject)=>{
    if(!hello||closed||calls.size>=12)return reject(Error('Desktop unavailable'));
    const id=++serial;
-   const timer=setTimeout(()=>{calls.delete(id);reject(Error('Desktop timeout'))},25000);
-   calls.set(id,p=>{clearTimeout(timer);calls.delete(id);if(p.error!=null)reject(Error('Desktop request failed'));else resolve(p.value)});
+   const timer=setTimeout(()=>{calls.delete(id);reject(Error('Desktop timeout'))},timeout);
+   calls.set(id,p=>{clearTimeout(timer);calls.delete(id);if(p.error!=null)reject(Error(p.error==='oversized'?'Reply too large':'Desktop request failed'));else resolve(p.value)});
    socket.write(JSON.stringify({t:'call',id,name,args})+'\n');
   });
   function request(space,offset=0,ids=new Map()){
@@ -400,7 +400,7 @@ function watchQueues(ctx){
    const page=pending.get(p.id);if(!page)return;
    pending.delete(p.id);
    const {space,offset,ids}=page,rows=p.value?.threads;
-   if(!Array.isArray(rows)){visibleBySpace.delete(space);return}
+   if(!Array.isArray(rows)||(p.value.hasMore&&!rows.length)){visibleBySpace.delete(space);return}
    for(const row of rows)if(row.workspaceId===space&&!row.archivedAt){ids.set(row.id,row.startedBy);threadModels.set(row.id,{modelId:row.modelId,contextLimit:row.contextLimit})}
    if(p.value.hasMore&&rows.length)return request(space,offset+rows.length,ids);
    visibleBySpace.set(space,ids);
@@ -414,7 +414,12 @@ function watchQueues(ctx){
    const parts=chunk.split('\n');
    for(let i=0;i<parts.length;i++){
     if(!skip)buffer+=parts[i];
-    if(buffer.length>4000000){skip=true;buffer=''}
+    if(buffer.length>4000000){
+     // Stop buffering, but let large history reads retry with a smaller page.
+     const reply=/^{"t":"reply","id":([0-9]+),/.exec(buffer);
+     if(reply)calls.get(Number(reply[1]))?.({error:'oversized'});
+     skip=true;buffer='';
+    }
     if(i===parts.length-1)break;
     const line=buffer;buffer='';if(skip){skip=false;continue}
     if(hello&&!line.includes('"queueChanged"')&&!line.includes('"appStateChanged"')&&!line.startsWith('{"t":"reply"'))continue;
@@ -466,7 +471,7 @@ function transcriptEvents(events){
  for(const e of events){
   if(e.type==='turn.started')start=kept.length;
   if(e.type==='turn.finished'){
-   if(e.withdrawn){if(start>=0)kept.length=start;start=-1;continue}
+   if(e.withdrawn){kept.length=Math.max(0,start);start=-1;continue}
    start=-1;
   }
   kept.push(e);
@@ -522,9 +527,16 @@ function servePage(ctx,input,send,events){
 // The mod event API only sees live threads. Read the same bounded event page
 // as the desktop without selecting the thread or sending a message.
 async function savedHistory(id){
-  const page=await desktop('getEarlierThreadEvents',[id,2147483647,500]);
-  if(!Array.isArray(page?.events)||(!page.events.length&&(page.hasMore||page.totalCount)))throw Error('History unavailable');
-  return transcriptEvents(page.events);
+  const deadline=Date.now()+6500;
+  for(const limit of [500,100,20,1]){
+    const remaining=deadline-Date.now();if(remaining<=0)break;
+    let page;
+    try{page=await desktop('getEarlierThreadEvents',[id,2147483647,limit],remaining)}
+    catch(e){if(e.message==='Reply too large')continue;throw e}
+    if(!Array.isArray(page?.events)||(!page.events.length&&(page.hasMore||page.totalCount)))break;
+    return transcriptEvents(page.events);
+  }
+  throw Error('History unavailable');
 }
 function conversation(ctx,id,events){
   const running=ctx.threads.running(id);
@@ -964,7 +976,7 @@ export default {
             const live=ctx.threads.events(id)??[];
             if(live.length)events=transcriptEvents(live);
             else{
-              try{events=await savedHistory(id)}catch{return send(503)}
+              try{events=await savedHistory(id)}catch{return send(502)}
               // A device, workspace or thread may have been revoked during the read.
               if(devices.get(key)!==session||session.until<=Date.now()||listener!==phoneServer)return send(401);
               if(!queueConnected)return send(503);
