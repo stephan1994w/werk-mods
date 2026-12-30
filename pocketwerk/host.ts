@@ -379,7 +379,7 @@ function watchQueues(ctx){
    calls.set(id,p=>{clearTimeout(timer);calls.delete(id);if(p.error!=null)reject(Error('Desktop request failed'));else resolve(p.value)});
    socket.write(JSON.stringify({t:'call',id,name,args})+'\n');
   });
-  function request(space,offset=0,ids=new Set()){
+  function request(space,offset=0,ids=new Map()){
    const id=++serial;
    pending.set(id,{space,offset,ids});
    socket.write(JSON.stringify({t:'call',id,name:'listWorkspaceThreads',args:[space,{limit:200,offset}]})+'\n');
@@ -397,7 +397,7 @@ function watchQueues(ctx){
    pending.delete(p.id);
    const {space,offset,ids}=page,rows=p.value?.threads;
    if(!Array.isArray(rows)){visibleBySpace.delete(space);return}
-   for(const row of rows)if(row.workspaceId===space&&!row.archivedAt){ids.add(row.id);threadModels.set(row.id,{modelId:row.modelId,contextLimit:row.contextLimit})}
+   for(const row of rows)if(row.workspaceId===space&&!row.archivedAt){ids.set(row.id,row.startedBy);threadModels.set(row.id,{modelId:row.modelId,contextLimit:row.contextLimit})}
    if(p.value.hasMore&&rows.length)return request(space,offset+rows.length,ids);
    visibleBySpace.set(space,ids);
    for(const v of viewers)if(!queueAllowed(ctx,v.id))v.wake();
@@ -657,8 +657,8 @@ async function act(ctx,input,session,data,send,after){
       if(input.modelId!==undefined&&(!(await choices()).models.some(m=>m.id===input.modelId)||!valid()||!config?.full||!spacesFor(ctx).some(w=>w.enabled&&w.id===input.workspaceId)))return send(403);
       const created=await ctx.threads.create({modelId:input.modelId,workspaceId:input.workspaceId,title:text.split('\n')[0].slice(0,70)});
       id=created.id;
-      if(!visibleBySpace.has(input.workspaceId))visibleBySpace.set(input.workspaceId,new Set());
-      visibleBySpace.get(input.workspaceId).add(id);
+      if(!visibleBySpace.has(input.workspaceId))visibleBySpace.set(input.workspaceId,new Map());
+      visibleBySpace.get(input.workspaceId).set(id,undefined);
     }
     const attachments=file?[await ctx.threads.saveAttachment(id,file)]:[];
     const current=mobileSnapshot(ctx);
@@ -716,6 +716,11 @@ function snapshot(ctx){
   const spaces=spacesFor(ctx).filter(w=>w.enabled);
   const allowed=new Set(spaces.map(w=>w.id));
   const threads=ctx.workspace.threads().filter(t=>visibleThread(t)&&allowed.has(t.workspaceId)).map(({id,title,workspaceId,running,updatedAt})=>({id,title,workspaceId,running,updatedAt,phase:phaseOf(ctx.threads.events(id)??[],running)}));
+  const included=new Set(threads.map(t=>t.id));
+  for(const t of threads){
+    const index=visibleBySpace.get(t.workspaceId),parent=index.get(t.id);
+    if(parent!==t.id&&index.has(parent)&&included.has(parent))t.parentId=parent;
+  }
   return {spaces,threads};
 }
 function phaseOf(events,running){

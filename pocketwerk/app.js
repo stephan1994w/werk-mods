@@ -155,11 +155,11 @@ function lock(reason=''){
  settings.close();
  resume();
  endChat();
- requests=[];data=null;messages=[];selected=query=project=build='';tab='Pocket';expanded.clear();header();nav.hidden=true;nav.innerHTML='';
+ requests=[];data=null;messages=[];selected=query=project=build='';tab='Pocket';expanded.clear();pocketOpen.clear();directoryClosed.clear();header();nav.hidden=true;nav.innerHTML='';
  main.innerHTML='<section class="hero"><h1>Pair with<br>your Mac.</h1>'+artwork.peek+'</section><p>'+'Turn on your VPN and scan the QR in the Pocketwerk sidebar, or choose Use a code.</p><form id="pair-form"><input required aria-label="Pairing code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8-digit code"><button class="primary">Pair device</button></form><p role="alert">'+reason+'</p>';
  $('form').onsubmit=async e=>{e.preventDefault();$('form button').disabled=true;try{await api('pair',{code:$('input').value});readRoute();await refresh()}catch{lock('Check the code or generate a new one on your Mac.')}};
 }
-function task(t){
+function task(t,hasBranch=false){
  const phase=t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',blocked:'M18 13v7m0 4v.1'}[phase];
  const ring=phase==='done'?'<svg class="meter readyLight" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="6" fill="currentColor"/></svg>':'<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
  const date=new Date(t.updatedAt);
@@ -169,7 +169,7 @@ function task(t){
  const workspace=!t.bot&&data.spaces.find(w=>w.id===t.workspaceId)?.name;
  const label=workspace?'<span class="threadSpace">'+esc(workspace)+'</span>':'';
  const stamp=tab==='Threads'||tab==='Review'?'<time>'+esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</time>':'';
- return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong>'+(t.bot?' Bot chat':label+stamp)+'</small></span>'+owner+'›','t'+chats().indexOf(t),'row task '+phase+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
+ return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong>'+(t.bot?' Bot chat':label+stamp)+'</small></span>'+owner+(hasBranch===true?'':'›'),'t'+chats().indexOf(t),'row task '+phase+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
 }
 function spaceIcon(i){return '<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span>'}
 function spaceStatus(rows){
@@ -177,12 +177,54 @@ function spaceStatus(rows){
  const failed=rows.filter(t=>t.phase==='blocked').length;
  return waiting?'<span class="reviewTask">'+waiting+' waiting</span>':working?'<span class="workingTask">'+working+' working</span>':failed?'<span class="blockedTask">'+failed+' failed</span>':rows.length+(rows.length===1?' thread':' threads');
 }
+// Preserve activity order: the first active descendant brings its family forward.
+const pocketOpen=new Map(),directoryClosed=new Set();
+function threadTree(rows,pocket=false,matches=null){
+ const byId=new Map(rows.map(t=>[t.id,t])),children=new Map(),parent=new Map();
+ for(const t of rows){
+  const p=byId.get(t.parentId);
+  if(!p||p.workspaceId!==t.workspaceId)continue;
+  let ancestor=p;
+  while(ancestor&&ancestor!==t)ancestor=parent.get(ancestor);
+  if(!ancestor)parent.set(t,p);
+ }
+ const roots=[],placed=new Set(),active=new Set();
+ function place(t){
+  if(placed.has(t))return;
+  placed.add(t);
+  const p=parent.get(t);
+  if(!p){roots.push(t);return}
+  place(p);
+  if(!children.has(p))children.set(p,[]);
+  children.get(p).push(t);
+ }
+ rows.forEach(place);
+ for(const t of rows)if(t.running){
+  for(let p=parent.get(t);p&&!active.has(p);p=parent.get(p))active.add(p);
+ }
+ // Keep the whole matching family so counts and parent context survive search.
+ const matchedRoots=new Set();
+ if(matches)for(let t of matches){
+  while(parent.has(t))t=parent.get(t);
+  matchedRoots.add(t);
+ }
+ function branch(t,depth=0){
+  const kids=children.get(t)||[],open=pocket?(pocketOpen.get(t.id)??active.has(t)):!directoryClosed.has(t.id);
+  if(!kids.length&&!depth)return task(t);
+  const count=kids.length+(kids.length===1?' subthread':' subthreads');
+  const toggle=kids.length?'<button class="branchCount" data-key="branch:'+data.threads.indexOf(t)+'" aria-expanded="'+open+'" aria-label="'+(open?'Hide ':'Show ')+count+' for '+esc(t.title||'Untitled')+'"><span>'+count+'</span></button>':'';
+  return '<div class="family"><div class="branchRow">'+task(t,!!kids.length)+toggle+'</div>'+
+   (open&&kids.length?'<div class="children'+(depth>=3?' deep':'')+'">'+kids.map(k=>branch(k,depth+1)).join('')+'</div>':'')+'</div>';
+ }
+ return (pocket?roots.slice(0,18):matches?roots.filter(t=>matchedRoots.has(t)):roots).map(t=>branch(t)).join('');
+}
 function groups(){return data.spaces.map((w,i)=>{
  if(project&&w.id!==project)return '';
- const rows=data.threads.filter(t=>t.workspaceId===w.id&&((t.title||'')+' '+w.name+' '+(t.botName||'')).toLowerCase().includes(query));
+ const workspaceRows=data.threads.filter(t=>t.workspaceId===w.id);
+ const rows=workspaceRows.filter(t=>((t.title||'')+' '+w.name+' '+(t.botName||'')).toLowerCase().includes(query));
  if(!rows.length&&query)return '';
  const open=!!query||expanded.has(w.id);
- const list=rows.map(task).join('')||'<p>No threads yet.</p>';
+ const list=threadTree(workspaceRows,false,query?rows:null)||'<p>No threads yet.</p>';
  if(project)return '<section class="workspace">'+list+'</section>';
  return '<section class="workspace directory">'+(query?'<div class="flex group">':'<button class="flex group" aria-expanded="'+open+'" data-key="w'+i+'">')+spaceIcon(i)+'<span class="grow">'+esc(w.name)+'</span><small>'+spaceStatus(rows)+'</small>'+(query?'</div>':'<svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3l5 5-5 5"/></svg></button>')+(open?list:'')+'</section>'
 }).join('')||'<p>No matching workspaces or threads.</p>'}
@@ -309,7 +351,7 @@ function dashboard(running){
  const rows=[...running.filter(t=>!t.bot),...data.threads.filter(t=>!t.running)];
  const section=(name,key,n)=>'<h2>'+name+(key==='Bots'&&n===1?'':button('All '+n+' ›',key))+'</h2>';
  main.innerHTML='<div class="glance">'+horizon(running)+
- (rows.length?section('Threads','Threads',rows.length)+'<section class="workspace quickList">'+rows.slice(0,18).map(task).join('')+'</section>':'')+
+ (rows.length?section('Threads','Threads',rows.length)+'<section class="workspace quickList">'+threadTree(rows,true)+'</section>':'')+
  (bots.length?section('Bots','Bots',bots.length)+'<section class="workspace quickBots">'+bots.slice(0,2).map(task).join('')+'</section>':'')+
  (tiles?section('Workspaces','Threads',data.spaces.length)+'<div class="tiles">'+tiles+'</div>':'')+'</div>';
  fitPocket();
@@ -317,14 +359,18 @@ function dashboard(running){
 function fitPocket(){
  const page=$('.glance');if(!page)return;
  const limit=nav.getBoundingClientRect().top-18;
- const rows=[...page.querySelectorAll('.quickList button')],bots=[...page.querySelectorAll('.quickBots button')];
+ const rows=[...page.querySelectorAll('.quickList > *')],bots=[...page.querySelectorAll('.quickBots button')];
  page.classList.remove('mini');
+ // Fit the overview as usual, then let opened branches extend the scroll area.
+ const branches=page.querySelectorAll('.quickList > .family > .children');
+ for(const branch of branches)branch.hidden=true;
  for(const row of [...rows,...bots])row.hidden=false;
  for(const row of [...rows.slice(2).reverse(),...bots.slice(1),...rows.slice(1,2)]){
   if(page.getBoundingClientRect().bottom<=limit)break;
   row.hidden=true;
  }
  if(page.getBoundingClientRect().bottom>limit)page.classList.add('mini');
+ for(const branch of branches)branch.hidden=false;
 }
 window.addEventListener('resize',fitPocket);
 // Replace chat content and styling in the same frame, even on a slow VPN.
@@ -355,7 +401,7 @@ function draw(chat={}){
  }
  main.innerHTML=(project?button('‹ All threads','Threads','pocketBack'):'')+'<h1>'+esc(data.spaces.find(w=>w.id===project)?.name||'Threads')+'</h1><input type="search" placeholder="Search threads and workspaces" aria-label="Search">';
  main.innerHTML+='<div id="groups">'+groups()+'</div>';
- if($('input')){$('input').value=query;$('input').oninput=e=>{query=e.target.value.toLowerCase();$('#groups').innerHTML=groups()}}
+ if($('input')){$('input').value=query;$('input').oninput=e=>{query=e.target.value.toLowerCase();directoryClosed.clear();$('#groups').innerHTML=groups()}}
 }
 async function refresh(auto=false){const run=++seq;try{
  const next=await api('snapshot');if(run!==seq)return;
@@ -374,6 +420,13 @@ document.onclick=async e=>{
  if(e.target.closest('#theme')){root.dataset.colorMode=root.dataset.colorMode==='dark'?'light':'dark';if($('.chatTop #theme'))$('.chatTop #theme').outerHTML=toggle();else header();return}
  const k=e.target.closest('[data-key]')?.dataset.key;if(!k||!data||busy)return;
  
+ if(k.startsWith('branch:')){
+  const t=data.threads[+k.slice(7)];
+  if(tab==='Pocket')pocketOpen.set(t.id,e.target.closest('[data-key]').getAttribute('aria-expanded')!=='true');
+  else if(directoryClosed.has(t.id))directoryClosed.delete(t.id);else directoryClosed.add(t.id);
+  if(tab==='Pocket')draw();else $('#groups').innerHTML=groups();
+  main.querySelector('[data-key="'+k+'"]')?.focus({preventScroll:true});return;
+ }
  if(k==='settings')return openSettings();
  if(k==='closeSettings')return settings.close();
  if(k.startsWith('approve:')||k.startsWith('deny:')){

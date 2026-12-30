@@ -114,6 +114,12 @@ try{
  const restart=async()=>{mod.onStop();mod=boot();await mod.onStart(ctx);queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n')};
  await restart();await status('snapshot',{},200);await status('pair',{code},401);
  const s=await status('snapshot',{},200);assert.equal(s.threads.length,1);assert.equal(s.bots.length,1);assert.equal(s.threads[0].botName,"Scout");
+ rows.push({id:'child',workspaceId:'a',startedBy:'visible'},{id:'orphan',workspaceId:'a',startedBy:'archived'});
+ await restart();
+ const family=(await status('snapshot',{},200)).threads;
+ assert.equal(family.find(t=>t.id==='child').parentId,'visible');
+ assert.equal(family.find(t=>t.id==='orphan').parentId,undefined);
+ rows.splice(-2);await restart();
  await status('subscriptions',{action:'start',ref:accountRef},403);
  for(const id of ['hidden','archived','bot'])await status('models',{id},403);
  const available=await status('models',{id:'visible'},200);assert.equal(available.limit,800);assert.equal(available.models.length,2);
