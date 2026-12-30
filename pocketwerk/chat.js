@@ -185,7 +185,7 @@ function chatRow(m){
   return '<details class="step '+(m.status==='working'?'spin':m.status==='failed'?'failed':'')+'"><summary><i></i><span>'+esc(m.text||m.tool)+'</span><small>'+esc(m.status==='working'?'Running':m.status)+'</small></summary><div>'+rich(more.join('\n')||m.tool||'')+'</div></details>';
  }
  if(m.role==='status')return '<p class="turnStatus">'+esc(m.text)+'</p>';
- if(m.role==='You')return '<section class="mine">'+inline(m.text||'')+(m.files||[]).map(x=>'<small>'+esc(x)+'</small>').join('')+'</section>';
+ if(m.prompt)return '<section class="mine">'+inline(m.text||'')+(m.files||[]).map(x=>'<small>'+esc(x)+'</small>').join('')+'</section>';
  return '<section class="reply">'+rich(m.text)+'</section>';
 }
 let channel,requestKey='',chatId='',activeSince,liveState='';
@@ -235,7 +235,7 @@ function paint(chat,first=false){
  $('#modelBar')?.update(chat);
  gallery=chat.gallery||[];
  const receipt=$('#waiting')?.dataset.receipt;
- if(chat.queued?.length||!receipt||chat.running===false||(chat.messages||[]).some(m=>m.role==='You'&&m.text===receipt)){
+ if(chat.queued?.length||!receipt||chat.running===false||(chat.messages||[]).some(m=>m.prompt&&m.text===receipt)){
   if(receipt)delete $('#waiting').dataset.receipt;
   paintQueue(chat.queued);
  }
@@ -244,14 +244,14 @@ function paint(chat,first=false){
  // Keep raw message indices for stream patches. Only fold the visible rows.
  const display=[];let group;
  for(const m of messages){
-  if(m.role==='You')group=null;
+  if(m.prompt)group=null;
   if(m.role!=='step'||m.card||m.page){display.push(m);continue}
   if(!group||group.turn!==m.turn){group={activity:[],turn:m.turn};display.push(group)}
   group.activity.push(m);
  }
  for(let i=0;i<display.length;i++){
-  const mine=display[i].role==='You',start=!i||display[i-1].role==='You';
-  const speaker=mine?'<div class="speaker me">You</div>':start?'<div class="speaker agent">'+svg(13)+esc(item(chatId)?.bot?item(chatId).title:'Werk')+'</div>':'';
+  const prompt=display[i].prompt,start=!i||display[i-1].prompt;
+  const speaker=prompt?'<div class="speaker me">'+esc(display[i].role)+'</div>':start?'<div class="speaker agent">'+svg(13)+esc(item(chatId)?.bot?item(chatId).title:'Werk')+'</div>':'';
   const markup=speaker+chatRow(display[i]);let row=rows.children[i];
   if(!row){row=document.createElement('div');rows.append(row)}
   if(row.rendered!==markup){

@@ -449,6 +449,16 @@ function queuedPreview(ctx,id,ref,send){
  }catch{return send(404)}finally{if(fd!==undefined)closeSync(fd)}
 }
 function pageKey(id){return [2166136261,84696351].map(seed=>{let n=seed;for(let i=0;i<id.length;i++)n=Math.imul(n^id.charCodeAt(i),16777619)>>>0;return n.toString(16).padStart(8,'0')}).join('')}
+function promptRole(e){
+ const kind=e.intent?.kind;
+ if(kind==='thread')return 'Thread';
+ if(kind==='bot'||kind==='bot-reply')return 'Bot';
+ if(kind==='routine'||kind==='schedule')return 'Schedule';
+ if(e.intent)return 'Automation';
+ if(e.external)return 'External';
+ // Older histories and unmarked deliveries have no reliable author.
+ return e.typed===true?'You':'Prompt';
+}
 // Drop whole withdrawn exchanges before truncation, including any steps and previews.
 function transcriptEvents(events){
  if(!events.some(e=>e.type==='turn.finished'&&e.withdrawn))return events;
@@ -527,7 +537,7 @@ function conversation(ctx,id){
     }else if(e.type==='turn.started'||e.type==='turn.steered'){
       reply=null;
       if(e.type==='turn.started'){endSteps();started=e.at;turn=e.at??turn+1}
-      if(e.typed!==false&&typeof e.text==='string')messages.push({role:'You',text:short(e.text,16000),files:e.attachments?.map(a=>short(a.name,120))});
+      if(typeof e.text==='string')messages.push({prompt:true,role:promptRole(e),text:short(e.text,16000),files:e.attachments?.map(a=>short(a.name,120))});
     }else if(e.type==='tool.started'){
       reply=null;
       const tool=short(e.tool,80),label=short(e.input?.title)||tool.replaceAll('_',' ');
@@ -562,7 +572,7 @@ function conversation(ctx,id){
   // Count conversation turns, not raw tool events. Retain older preview exchanges in place.
   const retained=new Set(gallery.map(p=>p.key));
   const cuts=[0];
-  messages.forEach((m,i)=>{if(i&&m.role==='You')cuts.push(i)});
+  messages.forEach((m,i)=>{if(i&&m.prompt)cuts.push(i)});
   const recent=cuts.at(-40)??0,visible=[];
   let skipped=false;
   for(const [i,start] of cuts.entries()){
@@ -773,7 +783,7 @@ function historyFor(ctx,id){
       if(typeof e.text==='string')messages.push({role:'Werk',text:e.text.slice(0,12000)});
     }else if(['turn.started','turn.steered'].includes(e.type)){
       reply=undefined;
-      if(typeof e.text==='string'&&e.typed!==false)messages.push({role:'You',text:e.text.slice(0,12000)});
+      if(typeof e.text==='string')messages.push({prompt:true,role:promptRole(e),text:e.text.slice(0,12000)});
     }else if(e.type==='turn.finished'||e.type==='tool.started')reply=undefined;
     if(messages.length>40)messages.shift();
   }

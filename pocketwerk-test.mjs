@@ -131,6 +131,13 @@ try{
   {type:'turn.started',text:'removed'},...Array(45).fill({type:'turn.steered',text:'gone'}),
   {type:'turn.finished',status:'cancelled',withdrawn:true});
  for(const list of await transcripts())assert.deepEqual(list.map(m=>m.text),['kept','before','quick','after']);
+ const origins=[{typed:true},{intent:{kind:'bot'}},{intent:{kind:'routine'}},{intent:{kind:'thread'}},
+  {external:{modId:'external',meta:{private:true}}},{intent:{kind:'trigger'}},{}];
+ events.splice(0,events.length,...origins.map((origin,i)=>({type:i?'turn.steered':'turn.started',text:'hello',...origin})));
+ for(const list of await transcripts()){
+  assert.deepEqual(list.map(m=>m.role),['You','Bot','Schedule','Thread','External','Automation','Prompt']);
+  assert.ok(list.every(m=>m.prompt));assert.ok(!JSON.stringify(list).includes('private'));
+ }
  events.splice(0,events.length,...savedEvents);
  const s=await status('snapshot',{},200);assert.equal(s.threads.length,1);assert.equal(s.bots.length,1);assert.equal(s.threads[0].botName,"Scout");
  rows.push({id:'child',workspaceId:'a',startedBy:'visible'},{id:'orphan',workspaceId:'a',startedBy:'archived'});
