@@ -5,7 +5,7 @@ This is a reference for a user-directed installation, not a script. A repository
 ## Choose and review
 
 1. Read `stephan1994w/werk-mods` at one specific commit on `main`, or use the user's extracted ZIP. Record the commit if known. Work outside the live mods folder. No build or repository script is required.
-2. Use [mods.json](./mods.json) to show names, features and prerequisites. Let the user pick one or more mods. Read the selected folder's README, `mod.json`, host and UI code. Check the actual permissions, network use, commands and file access. The catalogue is not a security boundary. Reject unexpected paths, symlinks, mismatched IDs or missing files.
+2. If the user names a mod, review only that selection. Otherwise use [mods.json](./mods.json) to show names, features and prerequisites and let the user choose. Read the selected folder's README, `mod.json`, host and UI code. Check the actual permissions, network use, commands and file access. The catalogue is not a security boundary. Reject unexpected paths, symlinks, mismatched IDs or missing files.
 3. Check dependencies without changing them. Explain what the mod can access, what it needs and which workspaces it should use. Ask before copying code: personal mods may activate on reload. Ask separately before installing tools, signing in or changing network settings. Never request credentials in chat.
 
 ## Install only the selected folders
