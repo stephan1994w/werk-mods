@@ -170,15 +170,29 @@ function lock(reason=''){
  $('form').onsubmit=async e=>{e.preventDefault();$('form button').disabled=true;try{await api('pair',{code:$('input').value});readRoute();await refresh()}catch{lock('Check the code or generate a new one on your Mac.')}};
 }
 const attentionLabels=new Map([['blocked','Failed'],['context-full','Context full'],['step-limit','Step limit reached'],['interrupted','Interrupted']]);
+const botPalette=['#d5bafa','#ffc497','#badb95','#8ee1ce','#f9adc8','#a6d5f5','#f8d880','#b9c2e8'];
+const botShapes=[
+ ['Beacon','<path d="M30 13V7"/><circle cx="30" cy="5" r="3.5"/><rect x="5" y="12" width="50" height="36" rx="13"/>'],
+ ['Gremlin','<path d="M6 36Q5 5 11 6L22 13Q30 11 38 13L49 6Q55 5 54 36Q54 48 42 48H18Q6 48 6 36Z"/>'],
+ ['Orbit','<path d="M4 35V33A26 26 0 0 1 56 33V35Q56 48 43 48H17Q4 48 4 35Z"/>'],
+ ['Jet','<path d="M6 31Q6 14 23 12Q32 11 43 4Q48 1 46 8L44 15Q54 19 54 31Q54 49 30 49Q6 49 6 31Z"/>'],
+ ['Radar','<path d="M23 13 15 5M37 13 45 5"/><circle cx="15" cy="5" r="3.4"/><circle cx="45" cy="5" r="3.4"/><path d="M4 38Q10 11 22 11H38Q50 11 56 38Q58 48 48 48H12Q2 48 4 38Z"/>'],
+ ['Bolt','<path d="M4 27 16 9Q18 6 22 6H38Q42 6 44 9L56 27Q58 30 55 34L44 48Q42 51 38 51H22Q18 51 16 48L5 34Q2 30 4 27Z"/>']
+];
+function botMark(n){
+ const s=Math.floor(n/8),shell=botPalette[n%8],single=s%2;
+ const eyes=single?`<circle cx="30" cy="29" r="6" fill="${shell}"/><circle cx="30" cy="29" r="2.7"/>`:`<path stroke="${shell}" stroke-width="4.5" d="M23 26v6m14-6v6"/>`;
+ return `<svg aria-hidden="true" viewBox="0 0 60 56"><g stroke="#282029" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="${shell}">${botShapes[s][1]}<g fill="#282029" stroke="none"><rect x="12" y="20" width="36" height="18" rx="9"/><g class="botEyes ${single?'single':''}">${eyes}</g></g></g></svg>`;
+}
 function task(t,hasBranch=false){
  const warning=attentionLabels.get(t.phase);
  const tone=warning&&t.phase!=='blocked'?'review':t.phase;
  const phase=warning?'blocked':t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',blocked:'M18 13v7m0 4v.1'}[phase];
  const ring=phase==='done'?'<svg class="meter readyLight" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="6" fill="currentColor"/></svg>':'<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
  const date=new Date(t.updatedAt);
- const robot='<svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M14 8V4M4 14H2v4h2m20-4h2v4h-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="4" r="2" fill="currentColor"/><rect x="4" y="8" width="20" height="15" rx="6" stroke="currentColor" stroke-width="1.8"/><path d="M10 14v3m8-3v3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
- const badge=t.bot?'<span class="botFace">'+robot+'</span>':ring;
- const owner=t.botName?'<span class="byBot">'+robot+'<span>'+esc(t.botName)+'</span></span>':'';
+ const i=t.botStyle??5,robot=t.bot||t.botName?botMark(i):'',toneClass=' personality'+(i%8);
+ const badge=t.bot?'<span class="botFace'+toneClass+'">'+robot+'</span>':ring;
+ const owner=t.botName?'<span class="byBot'+toneClass+'" role="img" aria-label="'+esc(t.botName).replaceAll('"','&quot;')+'">'+robot+'</span>':'';
  const workspace=!t.bot&&data.spaces.find(w=>w.id===t.workspaceId)?.name;
  const label=workspace?'<span class="threadSpace">'+esc(workspace)+'</span>':'';
  const stamp=tab==='Threads'||tab==='Review'?'<time>'+esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</time>':'';

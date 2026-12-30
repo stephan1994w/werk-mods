@@ -501,3 +501,30 @@ nav{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 .subRow{margin-top:10px;padding-bottom:0}.subRow button,#modelSheet .dismiss,.authLink{display:inline-block;border-radius:22px;background:var(--line);font:500 14px var(--sans);padding:12px 14px;color:var(--ink)}
 #modelSheet .accounts,#modelSheet .cancel{padding:14px 0;color:var(--ink);width:100%;font-size:15px}#modelSheet button:disabled{opacity:.6}#modelSheet .primary{width:100%}
 #subscriptions input{box-sizing:border-box;width:100%;font-size:16px;background:var(--line);border-radius:14px;color:inherit;padding:14px;border:none}#subscriptions p{overflow-wrap:anywhere}
+
+.personality0{--botink:#d5bafa;--botwash:#ede4fa}
+[data-color-mode=dark] .personality0{--botwash:#433554}
+.personality1{--botink:#ffc497;--botwash:#ffe8d3}
+[data-color-mode=dark] .personality1{--botwash:#513626}
+.personality2{--botink:#badb95;--botwash:#e5f1d9}
+[data-color-mode=dark] .personality2{--botwash:#35442c}
+.personality3{--botink:#8ee1ce;--botwash:#d8f6ee}
+[data-color-mode=dark] .personality3{--botwash:#23443f}
+.personality4{--botink:#f9adc8;--botwash:#ffe4ee}
+[data-color-mode=dark] .personality4{--botwash:#503044}
+.personality5{--botink:#a6d5f5;--botwash:#e1eff9}
+[data-color-mode=dark] .personality5{--botwash:#293d50}
+.personality6{--botink:#f8d880;--botwash:#fff1ce}
+[data-color-mode=dark] .personality6{--botwash:#524227}
+.personality7{--botink:#b9c2e8;--botwash:#e4e9ff}
+[data-color-mode=dark] .personality7{--botwash:#343b58}
+.row.task .botFace{width:35px;height:35px;background:none;border:none;box-shadow:none}
+.botFace svg{width:100%;height:100%}
+.row.task .byBot{padding:0;width:23px;height:23px;box-sizing:border-box;max-width:none;border-radius:50%;background:var(--botwash)}
+.byBot svg{width:17px;height:17px;flex:none}
+
+@keyframes robotBlink{0%,96%,100%{transform:scaleY(1)}98%{transform:scaleY(.09)}}
+@media (prefers-reduced-motion:no-preference){
+ .botEyes{transform-box:view-box;transform-origin:30px 29px;animation:robotBlink 4.6s ease-in-out -2s infinite}
+ .botEyes.single{animation-duration:5.8s;animation-delay:-4.6s}
+}
