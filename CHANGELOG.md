@@ -2,9 +2,18 @@
 
 ## Unreleased
 
-- Pocketwerk retries temporary desktop disconnects without dropping the open chat or composer. Read-only refreshes keep your place unless you are following the latest message.
-- Both Back paths check unsent messages, attachments and unfinished answers. New returns to the originating tab, Back has an accessible name and the attachment picker works with a keyboard.
-- Both histories show quick replies, omit withdrawn turns and distinguish automated prompts from typed messages. Interrupted turns, context limits and step limits now show that attention is needed.
+### Pocketwerk
+
+- If Werk briefly disconnects, Pocketwerk retries automatically and keeps your chat and draft open.
+- Android Back and the app’s Back button both ask before discarding a draft, an attachment or an unfinished answer.
+- Quick replies now appear in both live and read-only chats. Messages taken back on the desktop disappear from both.
+- Read-only chats keep your place when they refresh. If you’re at the bottom, new messages stay in view.
+- Messages from bots, schedules and other threads no longer say “You”. Older messages with no known author say “Prompt”.
+- Amber means work stopped because the context filled up, the step limit was reached or the run was interrupted. Red means the run failed.
+- Back from New returns to the tab and workspace you came from. Screen readers can now identify the Back button.
+- You can use Tab and Enter to open the attachment picker.
+
+### Other changes
 
 - Added prompts for choosing, installing and updating mods through Werk, with a catalogue and manual fallback.
 - Added first-use guides for Git Graph, Subscription Usage and Thread Groups.
