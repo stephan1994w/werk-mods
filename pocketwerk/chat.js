@@ -329,7 +329,7 @@ function setupModel(id){
  };
  bar.reload();
 }
-function messageForm(bot=false){return '<form id="send"><label class="clip" aria-label="Attach"><input hidden type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md">+</label><textarea required rows="1" maxlength="12000" aria-label="Message" placeholder="Message '+(bot?'bot':'Werk')+'…"></textarea><button aria-label="Send" class="sendArrow">↑</button></form>'}
+function messageForm(bot=false){return '<form id="send"><label class="clip"><input aria-label="Attach file" type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md">+</label><textarea required rows="1" maxlength="12000" aria-label="Message" placeholder="Message '+(bot?'bot':'Werk')+'…"></textarea><button aria-label="Send" class="sendArrow">↑</button></form>'}
 function enterChat(t,chat){
  endChat();$('header').replaceChildren();chatId=t.id;document.body.classList.add('chatting');
  const space=t.bot?'Bot':data.spaces.find(w=>w.id===t.workspaceId)?.name;
