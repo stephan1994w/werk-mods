@@ -27,9 +27,9 @@ const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 let data,tab='Pocket',selected='',messages=[],query='',seq=0;
 const expanded=new Set();
 const sections=['Pocket','Running','Threads','New','Bots','Review'];
-let project='',build='';
+let project='',build='',newFrom='Pocket';
 function route(){
- const params=new URLSearchParams();if(project)params.set('workspace',project);if(selected)params.set('thread',selected);if(build&&selected)params.set('preview',build);
+ const params=new URLSearchParams();if(tab==='New')params.set('from',newFrom);if(project)params.set('workspace',project);if(selected)params.set('thread',selected);if(build&&selected)params.set('preview',build);
  return '#/'+tab.toLowerCase()+(params.size?'?'+params:'');
 }
 function saveRoute(replace=false){
@@ -38,9 +38,18 @@ function saveRoute(replace=false){
 function readRoute(){
  const [path,search]=location.hash.slice(2).split('?'),params=new URLSearchParams(search);
  tab=sections.find(s=>s.toLowerCase()===path)||'Pocket';
- project=tab==='Threads'?params.get('workspace')||'':'';
+ if(tab==='New')newFrom=sections.find(s=>s!=='New'&&s===params.get('from'))||'Pocket';
+ project=tab==='Threads'||(tab==='New'&&newFrom==='Threads')?params.get('workspace')||'':'';
  selected=tab==='New'?'':params.get('thread')||'';
  build=selected?params.get('preview')||'':'';
+}
+function canLeaveDraft(){
+ const dirty=[...document.querySelectorAll('#send textarea,#send input[type=file],#decide .custom,#decide .pick input,#rows [data-field]')].some(field=>{
+  if(field.type==='file')return field.files.length>0;
+  if(field.matches('[type=radio],[type=checkbox]'))return field.checked!==field.defaultChecked;
+  return field.value!==field.defaultValue;
+ });
+ return !dirty||confirm('Discard this draft?');
 }
 window.addEventListener('popstate',()=>{
  settings.close();
@@ -49,7 +58,7 @@ window.addEventListener('popstate',()=>{
  if(oldId&&oldId===selected&&oldTab===tab&&oldProject===project){
   $('.pageViewer[open]')?.close();if(build)pageViewer(build);return
  }
- if(busy||(($('main textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))){
+ if(busy||!canLeaveDraft()){
   tab=oldTab;selected=oldId;project=oldProject;build=oldBuild;saveRoute();return
  }
  query='';
@@ -147,6 +156,7 @@ async function api(route,body={}){
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),route==='upgrade'?70000:['act','page','subscriptions','models'].includes(route)?30000:9000);
  try{
   const response=await fetch('/trusted/'+route,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
+  if(response.status===503&&['snapshot','chat','thread'].includes(route)){pause();throw Error('offline')}
   if(!response.ok)throw Error(String(response.status));return await response.json();
  }catch(e){if(e instanceof TypeError||e.name==='AbortError'){if(!['pair','logout','upgrade','upgradeName','exchange','confirmUpgrade'].includes(route))pause();throw Error('offline')}throw e}
  finally{clearTimeout(timer)}
@@ -159,8 +169,11 @@ function lock(reason=''){
  main.innerHTML='<section class="hero"><h1>Pair with<br>your Mac.</h1>'+artwork.peek+'</section><p>'+'Turn on your VPN and scan the QR in the Pocketwerk sidebar, or choose Use a code.</p><form id="pair-form"><input required aria-label="Pairing code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8-digit code"><button class="primary">Pair device</button></form><p role="alert">'+reason+'</p>';
  $('form').onsubmit=async e=>{e.preventDefault();$('form button').disabled=true;try{await api('pair',{code:$('input').value});readRoute();await refresh()}catch{lock('Check the code or generate a new one on your Mac.')}};
 }
+const attentionLabels=new Map([['blocked','Failed'],['context-full','Context full'],['step-limit','Step limit reached'],['interrupted','Interrupted']]);
 function task(t,hasBranch=false){
- const phase=t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',blocked:'M18 13v7m0 4v.1'}[phase];
+ const warning=attentionLabels.get(t.phase);
+ const tone=warning&&t.phase!=='blocked'?'review':t.phase;
+ const phase=warning?'blocked':t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',blocked:'M18 13v7m0 4v.1'}[phase];
  const ring=phase==='done'?'<svg class="meter readyLight" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="6" fill="currentColor"/></svg>':'<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
  const date=new Date(t.updatedAt);
  const robot='<svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M14 8V4M4 14H2v4h2m20-4h2v4h-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="4" r="2" fill="currentColor"/><rect x="4" y="8" width="20" height="15" rx="6" stroke="currentColor" stroke-width="1.8"/><path d="M10 14v3m8-3v3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
@@ -169,13 +182,13 @@ function task(t,hasBranch=false){
  const workspace=!t.bot&&data.spaces.find(w=>w.id===t.workspaceId)?.name;
  const label=workspace?'<span class="threadSpace">'+esc(workspace)+'</span>':'';
  const stamp=tab==='Threads'||tab==='Review'?'<time>'+esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</time>':'';
- return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong>'+(t.bot?' Bot chat':label+stamp)+'</small></span>'+owner+(hasBranch===true?'':'›'),'t'+chats().indexOf(t),'row task '+phase+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
+ return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+(warning||({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready'})[phase])+'</strong>'+(t.bot?' Bot chat':label+stamp)+'</small></span>'+owner+(hasBranch===true?'':'›'),'t'+chats().indexOf(t),'row task '+tone+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
 }
 function spaceIcon(i){return '<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span>'}
 function spaceStatus(rows){
  const waiting=rows.filter(t=>t.phase==='review').length,working=rows.filter(t=>t.running).length;
- const failed=rows.filter(t=>t.phase==='blocked').length;
- return waiting?'<span class="reviewTask">'+waiting+' waiting</span>':working?'<span class="workingTask">'+working+' working</span>':failed?'<span class="blockedTask">'+failed+' failed</span>':rows.length+(rows.length===1?' thread':' threads');
+ const attention=rows.filter(t=>attentionLabels.has(t.phase)).length;
+ return waiting?'<span class="reviewTask">'+waiting+' waiting</span>':working?'<span class="workingTask">'+working+' working</span>':attention?'<span class="'+(rows.some(t=>t.phase==='blocked')?'blockedTask':'reviewTask')+'">'+attention+' needing attention</span>':rows.length+(rows.length===1?' thread':' threads');
 }
 // Preserve activity order: the first active descendant brings its family forward.
 const pocketOpen=new Map(),directoryClosed=new Set();
@@ -341,7 +354,8 @@ document.addEventListener('submit',e=>{
 });
 function horizon(running){
  const waiting=requestsFor().length,n=running.length;
- const title=n?n+' '+(n===1?'thread':'threads')+' <span class="typeAccent">running</span>':'All <span class="typeAccent">quiet</span>';
+ const attention=chats().filter(t=>attentionLabels.has(t.phase)).length;
+ const title=n?n+' '+(n===1?'thread':'threads')+' <span class="typeAccent">running</span>':attention?attention+' '+(attention===1?'needs':'need')+' attention':'All <span class="typeAccent">quiet</span>';
  const sub=waiting?'<span class="decide">'+waiting+' decision'+(waiting===1?'':'s')+' needed</span>':'';
  return '<div class="horizon">'+button((n?gear:moon)+'<span class="activityCopy"><b>'+title+'</b>'+sub+'</span>',n?'Running':'Threads','pulseHead')+'</div>';
 }
@@ -406,15 +420,28 @@ function draw(chat={}){
 async function refresh(auto=false){const run=++seq;try{
  const next=await api('snapshot');if(run!==seq)return;
  next.threads.sort((a,b)=>Number(b.running)-Number(a.running)||new Date(b.updatedAt)-new Date(a.updatedAt));
- const thread=selected&&[...next.threads,...(next.bots||[])].some(t=>t.id===selected);
- const chat=thread?(next.mobile?await api('chat',{id:selected}):{messages:await api('thread',{id:selected})}):{};
+ const thread=selected&&[...next.threads,...(next.bots||[])].find(t=>t.id===selected);
+ let chat={};
+ if(thread){
+  const loading=document.createElement('p');loading.setAttribute('role','status');loading.textContent='Loading messages…';
+  const delay=setTimeout(()=>{if(run===seq&&selected!==chatId)main.prepend(loading)},250);
+  try{chat=next.mobile?await api('chat',{id:selected}):{messages:await api('thread',{id:selected})}}
+  finally{clearTimeout(delay);loading.remove()}
+ }
  if(run!==seq||(auto&&($('textarea:focus,input:focus')||$('textarea')?.value||$('input[type=file]')?.value)))return;data=next;
  if(!thread){selected='';build=''}
  if(project&&!next.spaces.some(w=>w.id===project))project='';
  if(!next.mobile&&['New','Bots','Review'].includes(tab))tab='Pocket';
  if(build&&!chat.gallery?.some(p=>p.key===build))build='';
  const showSettings=location.hash==='#/settings';
- saveRoute(true);messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(showSettings)openSettings();if(build)pageViewer(build);
+ saveRoute(true);
+ // Update the existing log in place so paint can honor the reader's follow state.
+ if(thread&&!next.mobile&&chatId===selected&&!$('#send')){
+  $('.chatTop b').textContent=thread.title||'Untitled';
+  $('.chatTop small').textContent=thread.bot?'Bot':data.spaces.find(w=>w.id===thread.workspaceId)?.name||'';
+  paint(chat);return
+ }
+ messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(showSettings)openSettings();if(build)pageViewer(build);
  }catch(e){if(run===seq){if(e.message==='401')lock();else if(e.message==='offline'){if(checking)throw e;pause()}else if(e.message==='404'&&selected){selected='';build='';return refresh()}else inlineError(main,'Could not load this view. Refresh to try again.')}}}
 document.onclick=async e=>{
  if(e.target.closest('#theme')){root.dataset.colorMode=root.dataset.colorMode==='dark'?'light':'dark';if($('.chatTop #theme'))$('.chatTop #theme').outerHTML=toggle();else header();return}
@@ -434,8 +461,8 @@ document.onclick=async e=>{
    if(!req?.mobile||!confirm((decision==='approve'?'Approve once':'Decline')+' in '+item(selected).title+'?'))return;
    return perform(async()=>{await api('act',{kind:'decision',decision,id:selected,requestId:req.requestId,detail:req.detail});await syncChat().catch(handleSyncError)},e.target.closest('.question')||main);
  }
- if(($('#send textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))return;
- if(k==='back'&&tab==='New'){tab='Pocket'}
+ if(!canLeaveDraft())return;
+ if(k==='back'&&tab==='New')tab=newFrom;
  if(k==='renew'||k==='disable'){
    if(!confirm(k==='renew'?'Refresh only the Pocketwerk UDP 51822 rule?':'Turn off phone access until you re-enable it on the Mac? Your VPN stays on.'))return;
    return perform(async()=>{if(k==='disable'){await api('act',{kind:'disable',confirm:true});lock('Phone access disabled.')}else{await api('act',{kind:'refresh'});await refresh();if(settings.open)openSettings()}},settings);
@@ -447,7 +474,9 @@ document.onclick=async e=>{
  if(k.startsWith('t')){selected=chats()[+k.slice(1)].id;saveRoute();await refresh()}
  else{
   selected='';messages=[];
-  if(k!=='back'){
+  if(k==='New'){
+   newFrom=tab;tab='New';
+  }else if(k!=='back'){
    query='';project=k.startsWith('project:')?data.spaces[Number(k.slice(8))].id:'';
    tab=project?'Threads':k;
   }

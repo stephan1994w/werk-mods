@@ -10,10 +10,14 @@ let code,delivered=[],decided=[];
 function createServer(handle){return Object.assign(new EventEmitter(),{handle,listen(port,ip,cb){servers[port===43873?ip+':43873':ip]=this;this.listening=true;cb?.()},close(){this.listening=false},closeAllConnections(){}})}
 let change;
 const fakeSettings={models:[{id:'one',name:'First',contextWindow:1000,contextLimit:800},{id:'two',name:'Second',contextWindow:2000},{id:'missing',keySource:'missing'}],defaultModelId:'one',credentials:[{id:'secret-id',accountEmail:'private',authKind:'chatgpt-subscription',providerId:'openai',status:'connected'}]};
+let disk=[],reads=0,onRead;
 let queueSocket,certOK=true;const deps={process,createSecureServer:(opts,handle)=>{assert.equal(opts.minVersion,'TLSv1.2');return createServer(handle)},createSecureContext:()=>{},X509Certificate:class{validTo='2099-01-01';checkHost(){return true}},execFile:(bin,args,opts,cb)=>{assert.equal(opts.env.TAILSCALE_BE_CLI,'1');if(args[0]==='cert')return cb(!certOK,'fixture');cb(null,JSON.stringify({BackendState:'Running',CertDomains:['phone.test.ts.net'],Self:{DNSName:'phone.test.ts.net.',TailscaleIPs:['100.70.1.1']},Peer:{a:{HostName:'Phone',OS:'android',Online:true,TailscaleIPs:['100.70.1.2']},b:{OS:'iOS',Online:false,TailscaleIPs:['100.70.1.3']}}}))},generateKeyPairSync,isIPv4,existsSync:()=>true,mkdtempSync,writeFileSync,unlinkSync,rmdirSync,tmpdir,realpathSync:p=>p,constants:{O_RDONLY:0,O_NOFOLLOW:1,O_NONBLOCK:2},openSync:()=>77,fstatSync:()=>({size:4,nlink:1,isFile:()=>true}),closeSync:()=>{},homedir:()=>"/test",join:(...args)=>args.join("/"),createConnection:()=>queueSocket=Object.assign(new EventEmitter(),{setEncoding(){},destroy(){},write(line){const {name,id,args:[space]}=JSON.parse(line);
 if(name!=='listWorkspaceThreads'){
  let value;
- if(name==='getSettings')value=fakeSettings;
+ if(name==='getEarlierThreadEvents'){
+  reads++;const [,before,limit]=JSON.parse(line).args;assert.equal(before,2147483647);
+  onRead?.();value={events:disk?.slice(-limit)};
+ }else if(name==='getSettings')value=fakeSettings;
  else if(name==='settings'){change=space;value=fakeSettings}
  else if(name==='startChatGptSignIn'){assert.equal(space,'secret-id');value={sessionId:'private',authorizeUrl:'https://auth.openai.com/api/accounts/authorize?state=demo'}}
  else if(name==='completeChatGptSignIn'){assert.equal(space,'private');value={status:'connected',settings:fakeSettings}}
@@ -113,6 +117,65 @@ try{
  assert.ok(!JSON.stringify(store.get('trustedDevices')).includes(token.slice(9)));
  const restart=async()=>{mod.onStop();mod=boot();await mod.onStart(ctx);queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n')};
  await restart();await status('snapshot',{},200);await status('pair',{code},401);
+ const previous=queueSocket;previous.emit('close');
+ await status('snapshot',{},503);
+ await status('stream',{id:'visible'},503);
+ await new Promise(resolve=>setTimeout(resolve,5100));
+ assert.notEqual(queueSocket,previous);
+ const write=queueSocket.write;let held;
+ queueSocket.write=line=>{held=line};
+ queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n');
+ await status('chat',{id:'visible'},503);await status('thread',{id:'visible'},503);
+ queueSocket.emit('data',JSON.stringify({t:'reply',id:JSON.parse(held).id,value:{threads:[],hasMore:true}})+'\n');
+ await status('snapshot',{},503);
+ queueSocket.write=write;queueSocket.emit('data','{"t":"push","name":"appStateChanged"}\n');
+ await new Promise(resolve=>setTimeout(resolve,400));
+ await status('chat',{id:'visible'},200);await status('chat',{id:'archived'},404);
+ const savedEvents=events.splice(0);
+ const transcripts=async()=>[(await status('chat',{id:'visible'},200)).messages,await status('thread',{id:'visible'},200)];
+ disk=[{type:'turn.started',seq:0,text:'Saved question',typed:true},
+  {type:'assistant.delta',seq:1,text:'Saved answer',private:'not for mobile'},{type:'turn.finished',seq:2,status:'completed'}];
+ const count=reads;
+ await status('chat',{id:'hidden'},404);await status('thread',{id:'archived'},404);
+ store.set('history',false);for(const list of await transcripts())assert.equal(list[0].role,'Pocketwerk');
+ assert.equal(reads,count);store.set('history',true);
+ for(const list of await transcripts()){
+  assert.deepEqual(list.map(m=>m.text),['Saved question','Saved answer']);
+  assert.ok(!JSON.stringify(list).includes('not for mobile'));
+ }
+ assert.deepEqual((await status('thread',{id:'visible'},200)).map(m=>m.seq),[0,1]);
+ const cold=await post('stream',{id:'visible'});
+ assert.equal(cold.chunks[0].messages.at(-1).text,'Saved answer');
+ events.push(...disk,{type:'turn.replied',seq:3,text:'Live reply'});notify('visible');
+ await new Promise(resolve=>setTimeout(resolve,220));
+ assert.equal(cold.chunks.at(-1).messages.at(-1).text,'Live reply');cold.emit('close');
+ events.length=0;onRead=()=>store.set('history',false);
+ await status('chat',{id:'visible'},404);onRead=null;store.set('history',true);
+ disk=null;await status('chat',{id:'visible'},502);
+ disk=[{type:'turn.started'},...Array(499).fill({type:'assistant.delta',text:'withdrawn'}),{type:'turn.finished',withdrawn:true}];
+ for(const list of await transcripts())assert.deepEqual(list,[]);
+ disk=[{type:'tool.result',text:'x'.repeat(4000001)},...Array(100).fill({type:'assistant.delta',text:'a'})];
+ const beforeRetry=reads;await status('chat',{id:'visible'},200);assert.equal(reads,beforeRetry+2);
+ disk=[];for(const list of await transcripts())assert.deepEqual(list,[]);
+ events.push({type:'turn.started',text:'kept',typed:true},{type:'assistant.delta',text:'before'},
+  {type:'turn.replied',text:'quick'},{type:'assistant.delta',text:'after'},{type:'turn.finished',status:'completed'},
+  {type:'turn.started',text:'removed'},...Array(45).fill({type:'turn.steered',text:'gone'}),
+  {type:'turn.finished',status:'cancelled',withdrawn:true});
+ for(const list of await transcripts())assert.deepEqual(list.map(m=>m.text),['kept','before','quick','after']);
+ const origins=[{typed:true},{intent:{kind:'bot'}},{intent:{kind:'routine'}},{intent:{kind:'thread'}},
+  {external:{modId:'external',meta:{private:true}}},{intent:{kind:'trigger'}},{}];
+ events.splice(0,events.length,...origins.map((origin,i)=>({type:i?'turn.steered':'turn.started',text:'hello',...origin})));
+ for(const list of await transcripts()){
+  assert.deepEqual(list.map(m=>m.role),['You','Bot','Schedule','Thread','External','Automation','Prompt']);
+  assert.ok(list.every(m=>m.prompt));assert.ok(!JSON.stringify(list).includes('private'));
+ }
+ rows[1].running=false;
+ for(const phase of ['context-full','step-limit','interrupted']){
+  events.push({type:'turn.finished',status:phase});
+  assert.equal((await status('snapshot',{},200)).threads[0].phase,phase);
+ }
+ rows[1].running=true;
+ events.splice(0,events.length,...savedEvents);
  const s=await status('snapshot',{},200);assert.equal(s.threads.length,1);assert.equal(s.bots.length,1);assert.equal(s.threads[0].botName,"Scout");
  rows.push({id:'child',workspaceId:'a',startedBy:'visible'},{id:'orphan',workspaceId:'a',startedBy:'archived'});
  await restart();

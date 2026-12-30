@@ -370,13 +370,13 @@ function queueUpdate(ctx,p){
 function watchQueues(ctx){
  let socket,timer,closed=false;
  const connect=()=>{
-  let buffer='',hello=false,skip=false,serial=0,refreshTimer;
+  let buffer='',hello=false,skip=false,serial=0,refreshTimer,indexTimer;
   const pending=new Map(),calls=new Map();
-  desktop=(name,args)=>new Promise((resolve,reject)=>{
+  desktop=(name,args,timeout=25000)=>new Promise((resolve,reject)=>{
    if(!hello||closed||calls.size>=12)return reject(Error('Desktop unavailable'));
    const id=++serial;
-   const timer=setTimeout(()=>{calls.delete(id);reject(Error('Desktop timeout'))},25000);
-   calls.set(id,p=>{clearTimeout(timer);calls.delete(id);if(p.error!=null)reject(Error('Desktop request failed'));else resolve(p.value)});
+   const timer=setTimeout(()=>{calls.delete(id);reject(Error('Desktop timeout'))},timeout);
+   calls.set(id,p=>{clearTimeout(timer);calls.delete(id);if(p.error!=null)reject(Error(p.error==='oversized'?'Reply too large':'Desktop request failed'));else resolve(p.value)});
    socket.write(JSON.stringify({t:'call',id,name,args})+'\n');
   });
   function request(space,offset=0,ids=new Map()){
@@ -386,20 +386,25 @@ function watchQueues(ctx){
   }
   function refreshIndex(){
    if(closed||!hello)return;
+   clearTimeout(indexTimer);
    pending.clear();
    const enabled=new Set(spacesFor(ctx).filter(w=>w.enabled).map(w=>w.id));
    for(const space of visibleBySpace.keys())if(!enabled.has(space))visibleBySpace.delete(space);
+   // Retry missing or malformed pages even if no more desktop events arrive.
+   indexTimer=setTimeout(refreshIndex,5000);
    for(const space of enabled)request(space);
+   if(!enabled.size)clearTimeout(indexTimer);
   }
   refreshSpaces=refreshIndex;
   function receiveIndex(p){
    const page=pending.get(p.id);if(!page)return;
    pending.delete(p.id);
    const {space,offset,ids}=page,rows=p.value?.threads;
-   if(!Array.isArray(rows)){visibleBySpace.delete(space);return}
+   if(!Array.isArray(rows)||(p.value.hasMore&&!rows.length)){visibleBySpace.delete(space);return}
    for(const row of rows)if(row.workspaceId===space&&!row.archivedAt){ids.set(row.id,row.startedBy);threadModels.set(row.id,{modelId:row.modelId,contextLimit:row.contextLimit})}
    if(p.value.hasMore&&rows.length)return request(space,offset+rows.length,ids);
    visibleBySpace.set(space,ids);
+   if(!pending.size&&spacesFor(ctx).every(w=>!w.enabled||visibleBySpace.has(w.id)))clearTimeout(indexTimer);
    for(const v of viewers)if(!queueAllowed(ctx,v.id))v.wake();
   }
   socket=createConnection(join(homedir(),'Library/Application Support/n8n Werk/host.sock'));
@@ -409,7 +414,12 @@ function watchQueues(ctx){
    const parts=chunk.split('\n');
    for(let i=0;i<parts.length;i++){
     if(!skip)buffer+=parts[i];
-    if(buffer.length>4000000){skip=true;buffer=''}
+    if(buffer.length>4000000){
+     // Stop buffering, but let large history reads retry with a smaller page.
+     const reply=/^{"t":"reply","id":([0-9]+),/.exec(buffer);
+     if(reply)calls.get(Number(reply[1]))?.({error:'oversized'});
+     skip=true;buffer='';
+    }
     if(i===parts.length-1)break;
     const line=buffer;buffer='';if(skip){skip=false;continue}
     if(hello&&!line.includes('"queueChanged"')&&!line.includes('"appStateChanged"')&&!line.startsWith('{"t":"reply"'))continue;
@@ -422,7 +432,7 @@ function watchQueues(ctx){
    }
   });
   socket.on('error',()=>socket.destroy());
-  socket.on('close',()=>{hello=false;for(const done of calls.values())done({error:true});threadModels.clear();clearTimeout(refreshTimer);visibleBySpace.clear();if(closed)return;queueConnected=false;queues.clear();for(const v of viewers)v.wake();timer=setTimeout(connect,5000)});
+  socket.on('close',()=>{hello=false;for(const done of calls.values())done({error:true});threadModels.clear();clearTimeout(refreshTimer);clearTimeout(indexTimer);visibleBySpace.clear();if(closed)return;queueConnected=false;queues.clear();for(const v of viewers)v.wake();timer=setTimeout(connect,5000)});
  };
  connect();return ()=>{closed=true;visibleBySpace.clear();clearTimeout(timer);socket?.destroy();queues.clear();queueConnected=false};
 }
@@ -444,11 +454,35 @@ function queuedPreview(ctx,id,ref,send){
  }catch{return send(404)}finally{if(fd!==undefined)closeSync(fd)}
 }
 function pageKey(id){return [2166136261,84696351].map(seed=>{let n=seed;for(let i=0;i<id.length;i++)n=Math.imul(n^id.charCodeAt(i),16777619)>>>0;return n.toString(16).padStart(8,'0')}).join('')}
+function promptRole(e){
+ const kind=e.intent?.kind;
+ if(kind==='thread')return 'Thread';
+ if(kind==='bot'||kind==='bot-reply')return 'Bot';
+ if(kind==='routine'||kind==='schedule')return 'Schedule';
+ if(e.intent)return 'Automation';
+ if(e.external)return 'External';
+ // Older histories and unmarked deliveries have no reliable author.
+ return e.typed===true?'You':'Prompt';
+}
+// Drop whole withdrawn exchanges before truncation, including any steps and previews.
+function transcriptEvents(events){
+ if(!events.some(e=>e.type==='turn.finished'&&e.withdrawn))return events;
+ const kept=[];let start=-1;
+ for(const e of events){
+  if(e.type==='turn.started')start=kept.length;
+  if(e.type==='turn.finished'){
+   if(e.withdrawn){kept.length=Math.max(0,start);start=-1;continue}
+   start=-1;
+  }
+  kept.push(e);
+ }
+ return kept;
+}
 // Derive the catalog only from successful page calls in this authorized thread.
-function pageCatalog(ctx,id){
+function pageCatalog(ctx,id,events=null){
  const calls=new Map(),pages=[];
  if(ctx.storage.get('history')===false)return pages;
- for(const e of ctx.threads.events(id)??[]){
+ for(const e of events??transcriptEvents(ctx.threads.events(id)??[])){
   if(typeof e.callId!=='string')continue;
   if(e.type==='tool.started'&&/(^|[.:/])show_page$/.test(e.tool)&&e.input?.title)calls.set(e.callId,e.input);
   if(e.type!=='tool.finished'||!calls.has(e.callId)||e.ok===false||e.denied)continue;
@@ -465,10 +499,10 @@ function safePageFile(path,limit){
  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
  try{const stat=fstatSync(fd);if(!stat.isFile()||stat.size>limit)throw Error('size');return readFileSync(fd)}finally{closeSync(fd)}
 }
-function servePage(ctx,input,send){
+function servePage(ctx,input,send,events){
  const {id,key,index}=input;
  if(!queueAllowed(ctx,id)||!/^[a-f0-9-]{36}$/i.test(id)||!Number.isInteger(index))return send(404);
- const page=pageCatalog(ctx,id).find(p=>p.key===key)?.files[index];if(!page)return send(404);
+ const page=pageCatalog(ctx,id,events).find(p=>p.key===key)?.files[index];if(!page)return send(404);
  const base=join(homedir(),'Library/Application Support/n8n Werk'),root=join(base,'threads',id,'previews',key);
  try{
   if(input.thumbnail){
@@ -490,22 +524,39 @@ function servePage(ctx,input,send){
   return send(200,{file:page.file,assets});
  }catch{return send(404)}
 }
-function conversation(ctx,id){
+// The mod event API only sees live threads. Read the same bounded event page
+// as the desktop without selecting the thread or sending a message.
+async function savedHistory(id){
+  const deadline=Date.now()+6500;
+  for(const limit of [500,100,20,1]){
+    const remaining=deadline-Date.now();if(remaining<=0)break;
+    let page;
+    try{page=await desktop('getEarlierThreadEvents',[id,2147483647,limit],remaining)}
+    catch(e){if(e.message==='Reply too large')continue;throw e}
+    if(!Array.isArray(page?.events)||(!page.events.length&&(page.hasMore||page.totalCount)))break;
+    return transcriptEvents(page.events);
+  }
+  throw Error('History unavailable');
+}
+function conversation(ctx,id,events){
   const running=ctx.threads.running(id);
   if(ctx.storage.get('history')===false)return {running,requests:[],messages:[{role:'Pocketwerk',text:'Messages disabled on Mac.'}]};
-  const events=ctx.threads.events(id)??[],messages=[],tools=new Map();
+  const messages=[],tools=new Map();
   let reply,started,turn=0;
   const endSteps=()=>{for(const m of tools.values())if(m.status==='working')m.status='ended';tools.clear();cards.clear()};
-  const cards=new Map(),gallery=pageCatalog(ctx,id).reverse(),byKey=new Map(gallery.map(p=>[p.key,p]));
+  const cards=new Map(),gallery=pageCatalog(ctx,id,events).reverse(),byKey=new Map(gallery.map(p=>[p.key,p]));
   const short=(x,n=220)=>typeof x==='string'?x.slice(0,n):'';
   for(const e of events){
     if(e.type==='assistant.delta'&&typeof e.text==='string'){
       if(!reply){reply={role:'Werk',text:''};messages.push(reply)}
       reply.text+=e.text;
+    }else if(e.type==='turn.replied'){
+      reply=null;
+      if(typeof e.text==='string')messages.push({role:'Werk',text:e.text});
     }else if(e.type==='turn.started'||e.type==='turn.steered'){
       reply=null;
       if(e.type==='turn.started'){endSteps();started=e.at;turn=e.at??turn+1}
-      if(e.typed!==false&&typeof e.text==='string')messages.push({role:'You',text:short(e.text,16000),files:e.attachments?.map(a=>short(a.name,120))});
+      if(typeof e.text==='string')messages.push({prompt:true,role:promptRole(e),text:short(e.text,16000),files:e.attachments?.map(a=>short(a.name,120))});
     }else if(e.type==='tool.started'){
       reply=null;
       const tool=short(e.tool,80),label=short(e.input?.title)||tool.replaceAll('_',' ');
@@ -540,7 +591,7 @@ function conversation(ctx,id){
   // Count conversation turns, not raw tool events. Retain older preview exchanges in place.
   const retained=new Set(gallery.map(p=>p.key));
   const cuts=[0];
-  messages.forEach((m,i)=>{if(i&&m.role==='You')cuts.push(i)});
+  messages.forEach((m,i)=>{if(i&&m.prompt)cuts.push(i)});
   const recent=cuts.at(-40)??0,visible=[];
   let skipped=false;
   for(const [i,start] of cuts.entries()){
@@ -559,7 +610,7 @@ function conversation(ctx,id){
 }
 // Only send the changed tail. Never relay raw events, script bodies or tool output.
 const viewers=new Set();
-function liveChat(ctx,id,session,res){
+function liveChat(ctx,id,session,res,initial){
   let previous=[],last='',timer,closed=false;
   const stop=()=>{if(closed)return;closed=true;clearInterval(heartbeat);clearTimeout(timer);viewers.delete(view);res.end()};
   const update=()=>{
@@ -570,7 +621,12 @@ function liveChat(ctx,id,session,res){
       const spaces=new Set(spacesFor(ctx).filter(w=>w.enabled).map(w=>w.id));
       if(!ctx.workspace.threads().some(t=>visibleThread(t)&&t.id===id&&spaces.has(t.workspaceId))&&!ctx.bots.all().some(b=>b.threadId===id))return stop();
       if(res.writableNeedDrain)return;
-      const {messages,...meta}=conversation(ctx,id);
+      const live=ctx.threads.events(id)??[];
+      if(live.length)initial=null;
+      // A cold stream must not immediately replace the saved chat with [].
+      // Reconnect if a previously live thread has since been evicted.
+      if(!live.length&&!initial&&ctx.storage.get('history')!==false)return stop();
+      const {messages,...meta}=conversation(ctx,id,initial??transcriptEvents(live));
       const rows=messages.map(m=>JSON.stringify(m)),key=JSON.stringify(meta);
       let from=0;
       while(from<rows.length&&rows[from]===previous[from])from++;
@@ -733,22 +789,27 @@ function phaseOf(events,running){
     if(e.type==='turn.finished'){
       if(running)return 'working';
       if(e.status==='completed')return 'done';
+      if(['context-full','step-limit','interrupted'].includes(e.status))return e.status;
       if(['error','failed'].includes(e.status))return 'blocked';
       break;
     }
   }
   return running?'working':'draft';
 }
-function historyFor(ctx,id){
+function historyFor(events){
   const messages=[];
   let reply;
-  for(const e of ctx.threads.events(id)??[]){
+  for(const e of events){
+    const seq=Number.isSafeInteger(e.seq)?e.seq:undefined;
     if(e.type==='assistant.delta'&&typeof e.text==='string'){
-      if(!reply){reply={role:'Werk',text:''};messages.push(reply)}
+      if(!reply){reply={role:'Werk',seq,text:''};messages.push(reply)}
       if(reply.text.length<12000)reply.text=(reply.text+e.text).slice(0,12000);
+    }else if(e.type==='turn.replied'){
+      reply=undefined;
+      if(typeof e.text==='string')messages.push({role:'Werk',seq,text:e.text.slice(0,12000)});
     }else if(['turn.started','turn.steered'].includes(e.type)){
       reply=undefined;
-      if(typeof e.text==='string'&&e.typed!==false)messages.push({role:'You',text:e.text.slice(0,12000)});
+      if(typeof e.text==='string')messages.push({prompt:true,role:promptRole(e),seq,text:e.text.slice(0,12000)});
     }else if(e.type==='turn.finished'||e.type==='tool.started')reply=undefined;
     if(messages.length>40)messages.shift();
   }
@@ -897,18 +958,38 @@ export default {
           session.until=session.last+trustSeconds*1000;
           saveTrusted();rememberCookie(res,raw,trustSeconds);
         }
+        // An incomplete visibility index is not evidence of removal. Never serve stale IDs.
+        if(['/snapshot','/thread','/chat','/stream'].includes(req.url)&&
+          (!queueConnected||spacesFor(ctx).some(w=>w.enabled&&!visibleBySpace.has(w.id))))return send(503);
         const data=config.full?mobileSnapshot(ctx):snapshot(ctx);
         if(config.full&&req.url==='/models')return await modelControl(ctx,input,session,data,send);
         if(config.full&&req.url==='/subscriptions')return await subscriptions(input,session,send);
         if(config.full&&req.url==='/act')return await act(ctx,input,session,data,send,fn=>res.once('finish',fn));
-        if(config.full&&['/chat','/stream','/queuedPreview','/page'].includes(req.url)&&[...data.threads,...data.bots].some(t=>t.id===input.id)){
-          if(req.url==='/page')return servePage(ctx,input,send);
-          if(req.url==='/queuedPreview')return queuedPreview(ctx,input.id,input.ref,send);
-          if(req.url==='/stream')return liveChat(ctx,input.id,session,res);
-          return send(200,conversation(ctx,input.id));
-        }
         if(req.url==='/snapshot')return send(200,{...data,canUpgrade:canMove(session)});
-        if(req.url==='/thread'&&data.threads.some(t=>t.id===input.id))return send(200,ctx.storage.get('history')===false?[{role:'Pocketwerk',text:'Message access is off on the Mac.'}]:historyFor(ctx,input.id));
+        const thread=data.threads.some(t=>t.id===input.id);
+        const full=config.full&&(thread||data.bots.some(t=>t.id===input.id));
+        if(full&&req.url==='/queuedPreview')return queuedPreview(ctx,input.id,input.ref,send);
+        if((thread&&req.url==='/thread')||(full&&['/chat','/stream','/page'].includes(req.url))){
+          const id=input.id;
+          let events=[];
+          if(ctx.storage.get('history')!==false){
+            const live=ctx.threads.events(id)??[];
+            if(live.length)events=transcriptEvents(live);
+            else{
+              try{events=await savedHistory(id)}catch{return send(502)}
+              // A device, workspace or thread may have been revoked during the read.
+              if(devices.get(key)!==session||session.until<=Date.now()||listener!==phoneServer)return send(401);
+              if(!queueConnected)return send(503);
+              if(!queueAllowed(ctx,id))return send(404);
+              const current=ctx.threads.events(id)??[];
+              if(current.length)events=transcriptEvents(current);
+            }
+          }
+          if(req.url==='/page')return servePage(ctx,input,send,events);
+          if(req.url==='/stream')return liveChat(ctx,id,session,res,events);
+          if(req.url==='/thread')return send(200,ctx.storage.get('history')===false?[{role:'Pocketwerk',text:'Message access is off on the Mac.'}]:historyFor(events));
+          return send(200,conversation(ctx,id,events));
+        }
         send(404);
       }catch{send(400)}
     };

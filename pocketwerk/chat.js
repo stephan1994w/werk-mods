@@ -185,7 +185,7 @@ function chatRow(m){
   return '<details class="step '+(m.status==='working'?'spin':m.status==='failed'?'failed':'')+'"><summary><i></i><span>'+esc(m.text||m.tool)+'</span><small>'+esc(m.status==='working'?'Running':m.status)+'</small></summary><div>'+rich(more.join('\n')||m.tool||'')+'</div></details>';
  }
  if(m.role==='status')return '<p class="turnStatus">'+esc(m.text)+'</p>';
- if(m.role==='You')return '<section class="mine">'+inline(m.text||'')+(m.files||[]).map(x=>'<small>'+esc(x)+'</small>').join('')+'</section>';
+ if(m.prompt)return '<section class="mine">'+inline(m.text||'')+(m.files||[]).map(x=>'<small>'+esc(x)+'</small>').join('')+'</section>';
  return '<section class="reply">'+rich(m.text)+'</section>';
 }
 let channel,requestKey='',chatId='',activeSince,liveState='';
@@ -235,23 +235,32 @@ function paint(chat,first=false){
  $('#modelBar')?.update(chat);
  gallery=chat.gallery||[];
  const receipt=$('#waiting')?.dataset.receipt;
- if(chat.queued?.length||!receipt||chat.running===false||(chat.messages||[]).some(m=>m.role==='You'&&m.text===receipt)){
+ if(chat.queued?.length||!receipt||chat.running===false||(chat.messages||[]).some(m=>m.prompt&&m.text===receipt)){
   if(receipt)delete $('#waiting').dataset.receipt;
   paintQueue(chat.queued);
  }
- const from=chat.from??0;messages=messages.slice(0,from).concat(chat.messages||[]);
  const rows=$('#rows');
+ // Read-only history slides forward at 40 messages. Anchor to the first visible
+ // event and its offset, not its row index (repeated text is common).
+ let anchor;
+ if(!data.mobile&&!follow){
+  const top=log.getBoundingClientRect().top;
+  const index=[...rows.children].findIndex(row=>row.getBoundingClientRect().bottom>top);
+  const seq=messages[index]?.seq;
+  if(seq!=null)anchor={seq,offset:rows.children[index].getBoundingClientRect().top-top};
+ }
+ const from=chat.from??0;messages=messages.slice(0,from).concat(chat.messages||[]);
  // Keep raw message indices for stream patches. Only fold the visible rows.
  const display=[];let group;
  for(const m of messages){
-  if(m.role==='You')group=null;
+  if(m.prompt)group=null;
   if(m.role!=='step'||m.card||m.page){display.push(m);continue}
   if(!group||group.turn!==m.turn){group={activity:[],turn:m.turn};display.push(group)}
   group.activity.push(m);
  }
  for(let i=0;i<display.length;i++){
-  const mine=display[i].role==='You',start=!i||display[i-1].role==='You';
-  const speaker=mine?'<div class="speaker me">You</div>':start?'<div class="speaker agent">'+svg(13)+esc(item(chatId)?.bot?item(chatId).title:'Werk')+'</div>':'';
+  const prompt=display[i].prompt,start=!i||display[i-1].prompt;
+  const speaker=prompt?'<div class="speaker me">'+esc(display[i].role)+'</div>':start?'<div class="speaker agent">'+svg(13)+esc(item(chatId)?.bot?item(chatId).title:'Werk')+'</div>':'';
   const markup=speaker+chatRow(display[i]);let row=rows.children[i];
   if(!row){row=document.createElement('div');rows.append(row)}
   if(row.rendered!==markup){
@@ -269,11 +278,16 @@ function paint(chat,first=false){
  $('#live').classList.toggle('active',!!running&&!requests.length);
  $('#live').classList.toggle('waiting',!!requests.length);clock();
  $('#empty').hidden=!!messages.length||!!running||!!requests.length;
+ if(anchor){
+  const index=messages.findIndex(m=>m.seq===anchor.seq);
+  if(index>=0)log.scrollTop+=rows.children[index].getBoundingClientRect().top-log.getBoundingClientRect().top-anchor.offset;
+  else if(messages[0]?.seq>anchor.seq)log.scrollTop=0;
+ }
  if(follow)bottom();else $('#jump').hidden=log.scrollHeight-log.scrollTop-log.clientHeight<40;
 }
 function clock(){if($('#live'))$('#live').textContent=liveState+(activeSince?' for '+Math.max(0,Math.floor((Date.now()-activeSince)/1000))+'s':'')}
 setInterval(clock,1000);
-function chatBack(){return button('<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>','back','goBack')}
+function chatBack(){return '<button class="goBack" data-key="back" aria-label="Back"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>'}
 function setupModel(id){
  const bar=document.createElement('button');bar.id='modelBar';bar.textContent='Model and context';bar.setAttribute('aria-haspopup','dialog');
  $('#send').before(bar);
@@ -329,12 +343,11 @@ function setupModel(id){
  };
  bar.reload();
 }
-function messageForm(bot=false){return '<form id="send"><label class="clip" aria-label="Attach"><input hidden type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md">+</label><textarea required rows="1" maxlength="12000" aria-label="Message" placeholder="Message '+(bot?'bot':'Werk')+'…"></textarea><button aria-label="Send" class="sendArrow">↑</button></form>'}
+function messageForm(bot=false){return '<form id="send"><label class="clip"><input aria-label="Attach file" type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md">+</label><textarea required rows="1" maxlength="12000" aria-label="Message" placeholder="Message '+(bot?'bot':'Werk')+'…"></textarea><button aria-label="Send" class="sendArrow">↑</button></form>'}
 function enterChat(t,chat){
  endChat();$('header').replaceChildren();chatId=t.id;document.body.classList.add('chatting');
  const space=t.bot?'Bot':data.spaces.find(w=>w.id===t.workspaceId)?.name;
- main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>'+esc(t.title||'Untitled')+'</b><small>'+esc(space)+'</small></div>'+toggle()+'</div><div id="log"><div id="rows"></div><p id="empty">No cached messages yet.</p><div id="decide"></div><div id="live" role="status"></div></div><div id="dock"><button id="jump" hidden aria-label="Jump to latest">↓</button><small id="filename"></small>'+(data.mobile?messageForm(t.bot):'')+'</div>';
- $('.goBack').setAttribute('aria-label','Back');
+ main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>'+esc(t.title||'Untitled')+'</b><small>'+esc(space)+'</small></div>'+toggle()+'</div><div id="log"><div id="rows"></div><p id="empty">No messages yet.</p><div id="decide"></div><div id="live" role="status"></div></div><div id="dock"><button id="jump" hidden aria-label="Jump to latest">↓</button><small id="filename"></small>'+(data.mobile?messageForm(t.bot):'')+'</div>';
  if(data.mobile&&!t.bot)setupModel(t.id);
  trackChat();
  paint(chat,true);if(data.mobile)startStream();
