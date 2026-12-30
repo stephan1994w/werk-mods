@@ -423,7 +423,10 @@ async function refresh(auto=false){const run=++seq;try{
  if(!next.mobile&&['New','Bots','Review'].includes(tab))tab='Pocket';
  if(build&&!chat.gallery?.some(p=>p.key===build))build='';
  const showSettings=location.hash==='#/settings';
- saveRoute(true);messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(showSettings)openSettings();if(build)pageViewer(build);
+ saveRoute(true);
+ // Update the existing log in place so paint can honor the reader's follow state.
+ if(thread&&!next.mobile&&chatId===selected&&!$('#send')){paint(chat);return}
+ messages=chat.messages||[];requests=chat.requests||[];draw(chat);if(showSettings)openSettings();if(build)pageViewer(build);
  }catch(e){if(run===seq){if(e.message==='401')lock();else if(e.message==='offline'){if(checking)throw e;pause()}else if(e.message==='404'&&selected){selected='';build='';return refresh()}else inlineError(main,'Could not load this view. Refresh to try again.')}}}
 document.onclick=async e=>{
  if(e.target.closest('#theme')){root.dataset.colorMode=root.dataset.colorMode==='dark'?'light':'dark';if($('.chatTop #theme'))$('.chatTop #theme').outerHTML=toggle();else header();return}
