@@ -421,7 +421,13 @@ async function refresh(auto=false){const run=++seq;try{
  const next=await api('snapshot');if(run!==seq)return;
  next.threads.sort((a,b)=>Number(b.running)-Number(a.running)||new Date(b.updatedAt)-new Date(a.updatedAt));
  const thread=selected&&[...next.threads,...(next.bots||[])].some(t=>t.id===selected);
- const chat=thread?(next.mobile?await api('chat',{id:selected}):{messages:await api('thread',{id:selected})}):{};
+ let chat={};
+ if(thread){
+  const loading=document.createElement('p');loading.setAttribute('role','status');loading.textContent='Loading messages…';
+  const delay=setTimeout(()=>{if(run===seq&&selected!==chatId)main.prepend(loading)},250);
+  try{chat=next.mobile?await api('chat',{id:selected}):{messages:await api('thread',{id:selected})}}
+  finally{clearTimeout(delay);loading.remove()}
+ }
  if(run!==seq||(auto&&($('textarea:focus,input:focus')||$('textarea')?.value||$('input[type=file]')?.value)))return;data=next;
  if(!thread){selected='';build=''}
  if(project&&!next.spaces.some(w=>w.id===project))project='';

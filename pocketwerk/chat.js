@@ -333,7 +333,7 @@ function messageForm(bot=false){return '<form id="send"><label class="clip"><inp
 function enterChat(t,chat){
  endChat();$('header').replaceChildren();chatId=t.id;document.body.classList.add('chatting');
  const space=t.bot?'Bot':data.spaces.find(w=>w.id===t.workspaceId)?.name;
- main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>'+esc(t.title||'Untitled')+'</b><small>'+esc(space)+'</small></div>'+toggle()+'</div><div id="log"><div id="rows"></div><p id="empty">No cached messages yet.</p><div id="decide"></div><div id="live" role="status"></div></div><div id="dock"><button id="jump" hidden aria-label="Jump to latest">↓</button><small id="filename"></small>'+(data.mobile?messageForm(t.bot):'')+'</div>';
+ main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>'+esc(t.title||'Untitled')+'</b><small>'+esc(space)+'</small></div>'+toggle()+'</div><div id="log"><div id="rows"></div><p id="empty">No messages yet.</p><div id="decide"></div><div id="live" role="status"></div></div><div id="dock"><button id="jump" hidden aria-label="Jump to latest">↓</button><small id="filename"></small>'+(data.mobile?messageForm(t.bot):'')+'</div>';
  if(data.mobile&&!t.bot)setupModel(t.id);
  trackChat();
  paint(chat,true);if(data.mobile)startStream();

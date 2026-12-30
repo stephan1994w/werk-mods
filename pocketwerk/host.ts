@@ -494,10 +494,10 @@ function safePageFile(path,limit){
  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
  try{const stat=fstatSync(fd);if(!stat.isFile()||stat.size>limit)throw Error('size');return readFileSync(fd)}finally{closeSync(fd)}
 }
-function servePage(ctx,input,send){
+function servePage(ctx,input,send,events){
  const {id,key,index}=input;
  if(!queueAllowed(ctx,id)||!/^[a-f0-9-]{36}$/i.test(id)||!Number.isInteger(index))return send(404);
- const page=pageCatalog(ctx,id).find(p=>p.key===key)?.files[index];if(!page)return send(404);
+ const page=pageCatalog(ctx,id,events).find(p=>p.key===key)?.files[index];if(!page)return send(404);
  const base=join(homedir(),'Library/Application Support/n8n Werk'),root=join(base,'threads',id,'previews',key);
  try{
   if(input.thumbnail){
@@ -519,10 +519,17 @@ function servePage(ctx,input,send){
   return send(200,{file:page.file,assets});
  }catch{return send(404)}
 }
-function conversation(ctx,id){
+// The mod event API only sees live threads. Read the same bounded event page
+// as the desktop without selecting the thread or sending a message.
+async function savedHistory(id){
+  const page=await desktop('getEarlierThreadEvents',[id,2147483647,500]);
+  if(!Array.isArray(page?.events)||(!page.events.length&&(page.hasMore||page.totalCount)))throw Error('History unavailable');
+  return transcriptEvents(page.events);
+}
+function conversation(ctx,id,events){
   const running=ctx.threads.running(id);
   if(ctx.storage.get('history')===false)return {running,requests:[],messages:[{role:'Pocketwerk',text:'Messages disabled on Mac.'}]};
-  const events=transcriptEvents(ctx.threads.events(id)??[]),messages=[],tools=new Map();
+  const messages=[],tools=new Map();
   let reply,started,turn=0;
   const endSteps=()=>{for(const m of tools.values())if(m.status==='working')m.status='ended';tools.clear();cards.clear()};
   const cards=new Map(),gallery=pageCatalog(ctx,id,events).reverse(),byKey=new Map(gallery.map(p=>[p.key,p]));
@@ -591,7 +598,7 @@ function conversation(ctx,id){
 }
 // Only send the changed tail. Never relay raw events, script bodies or tool output.
 const viewers=new Set();
-function liveChat(ctx,id,session,res){
+function liveChat(ctx,id,session,res,initial){
   let previous=[],last='',timer,closed=false;
   const stop=()=>{if(closed)return;closed=true;clearInterval(heartbeat);clearTimeout(timer);viewers.delete(view);res.end()};
   const update=()=>{
@@ -602,7 +609,12 @@ function liveChat(ctx,id,session,res){
       const spaces=new Set(spacesFor(ctx).filter(w=>w.enabled).map(w=>w.id));
       if(!ctx.workspace.threads().some(t=>visibleThread(t)&&t.id===id&&spaces.has(t.workspaceId))&&!ctx.bots.all().some(b=>b.threadId===id))return stop();
       if(res.writableNeedDrain)return;
-      const {messages,...meta}=conversation(ctx,id);
+      const live=ctx.threads.events(id)??[];
+      if(live.length)initial=null;
+      // A cold stream must not immediately replace the saved chat with [].
+      // Reconnect if a previously live thread has since been evicted.
+      if(!live.length&&!initial&&ctx.storage.get('history')!==false)return stop();
+      const {messages,...meta}=conversation(ctx,id,initial??transcriptEvents(live));
       const rows=messages.map(m=>JSON.stringify(m)),key=JSON.stringify(meta);
       let from=0;
       while(from<rows.length&&rows[from]===previous[from])from++;
@@ -772,10 +784,10 @@ function phaseOf(events,running){
   }
   return running?'working':'draft';
 }
-function historyFor(ctx,id){
+function historyFor(events){
   const messages=[];
   let reply;
-  for(const e of transcriptEvents(ctx.threads.events(id)??[])){
+  for(const e of events){
     if(e.type==='assistant.delta'&&typeof e.text==='string'){
       if(!reply){reply={role:'Werk',text:''};messages.push(reply)}
       if(reply.text.length<12000)reply.text=(reply.text+e.text).slice(0,12000);
@@ -940,14 +952,31 @@ export default {
         if(config.full&&req.url==='/models')return await modelControl(ctx,input,session,data,send);
         if(config.full&&req.url==='/subscriptions')return await subscriptions(input,session,send);
         if(config.full&&req.url==='/act')return await act(ctx,input,session,data,send,fn=>res.once('finish',fn));
-        if(config.full&&['/chat','/stream','/queuedPreview','/page'].includes(req.url)&&[...data.threads,...data.bots].some(t=>t.id===input.id)){
-          if(req.url==='/page')return servePage(ctx,input,send);
-          if(req.url==='/queuedPreview')return queuedPreview(ctx,input.id,input.ref,send);
-          if(req.url==='/stream')return liveChat(ctx,input.id,session,res);
-          return send(200,conversation(ctx,input.id));
-        }
         if(req.url==='/snapshot')return send(200,{...data,canUpgrade:canMove(session)});
-        if(req.url==='/thread'&&data.threads.some(t=>t.id===input.id))return send(200,ctx.storage.get('history')===false?[{role:'Pocketwerk',text:'Message access is off on the Mac.'}]:historyFor(ctx,input.id));
+        const thread=data.threads.some(t=>t.id===input.id);
+        const full=config.full&&(thread||data.bots.some(t=>t.id===input.id));
+        if(full&&req.url==='/queuedPreview')return queuedPreview(ctx,input.id,input.ref,send);
+        if((thread&&req.url==='/thread')||(full&&['/chat','/stream','/page'].includes(req.url))){
+          const id=input.id;
+          let events=[];
+          if(ctx.storage.get('history')!==false){
+            const live=ctx.threads.events(id)??[];
+            if(live.length)events=transcriptEvents(live);
+            else{
+              try{events=await savedHistory(id)}catch{return send(503)}
+              // A device, workspace or thread may have been revoked during the read.
+              if(devices.get(key)!==session||session.until<=Date.now()||listener!==phoneServer)return send(401);
+              if(!queueConnected)return send(503);
+              if(!queueAllowed(ctx,id))return send(404);
+              const current=ctx.threads.events(id)??[];
+              if(current.length)events=transcriptEvents(current);
+            }
+          }
+          if(req.url==='/page')return servePage(ctx,input,send,events);
+          if(req.url==='/stream')return liveChat(ctx,id,session,res,events);
+          if(req.url==='/thread')return send(200,ctx.storage.get('history')===false?[{role:'Pocketwerk',text:'Message access is off on the Mac.'}]:historyFor(events));
+          return send(200,conversation(ctx,id,events));
+        }
         send(404);
       }catch{send(400)}
     };
