@@ -29,7 +29,7 @@ const boot=()=>Function(...Object.keys(deps),source)(...Object.values(deps));
 let mod=boot();
 const rows=[{id:'archived',workspaceId:'a',archivedAt:123,running:true},{id:'visible',workspaceId:'a',running:true},{id:'hidden',workspaceId:'b'}];
 store.set('excluded',['b']);store.set('renewWireGuard',false);
-let notify;const ctx={onThreadEvent(fn){notify=fn},storage:{get:k=>store.get(k),set:(k,v)=>store.set(k,v)},settings:{get(){},onChange(){}},ui:{registerCommand(){},registerPanel(){},confirm:async o=>{code=o.message.match(/Enter (\d{8})/)?.[1];return true}},rpc:{handle:(k,h)=>rpc[k]=h},workspace:{onEnabledChange(){},isEnabled:()=>true,workspaces:()=>[{id:'a'},{id:'b'}],threads:()=>rows},threads:{owner:id=>id==="visible"?{bot:{name:"Scout"}}:undefined,events:id=>id==='visible'?events:[],running:id=>id==='visible',respondApproval:(id,x)=>decided.push(x),create:async x=>{const t={...x,id:'created'};rows.push(t);return t},saveAttachment:async(id,f)=>({name:f.name})},bots:{all:()=>[{threadId:'bot',name:'Test'}],deliver:(id,p)=>{delivered.push([id,p]);return id==='visible'?'queue-id':null}}};
+let notify;const ctx={onThreadEvent(fn){notify=fn},storage:{get:k=>store.get(k),set:(k,v)=>store.set(k,v)},settings:{get(){},onChange(){}},ui:{registerCommand(){},registerPanel(){},confirm:async o=>{code=o.message.match(/Enter (\d{8})/)?.[1];return true}},rpc:{handle:(k,h)=>rpc[k]=h},workspace:{onEnabledChange(){},isEnabled:()=>true,workspaces:()=>[{id:'a'},{id:'b'}],threads:()=>rows},threads:{owner:id=>id==="visible"?{bot:{id:"scout",name:"Scout"}}:undefined,events:id=>id==='visible'?events:[],running:id=>id==='visible',respondApproval:(id,x)=>decided.push(x),create:async x=>{const t={...x,id:'created'};rows.push(t);return t},saveAttachment:async(id,f)=>({name:f.name})},bots:{all:()=>[{id:'scout',threadId:'bot',name:'Scout'}],deliver:(id,p)=>{delivered.push([id,p]);return id==='visible'?'queue-id':null}}};
 const ip='10.42.9.1',host=ip+':43871';let token='';
 async function post(path,input={},peer='10.42.9.2',origin='http://10.42.9.1:43871',ip='10.42.9.1',host=ip+':43871'){const req={method:'POST',url:'/trusted/'+path,headers:{origin,host,'content-type':'application/json',cookie:token},socket:{remoteAddress:peer,localAddress:ip},setEncoding(){},async *[Symbol.asyncIterator](){yield JSON.stringify(input)}};const res=Object.assign(new EventEmitter(),{setHeader(k,v){if(k==='Set-Cookie'){assert.match(v,/HttpOnly; SameSite=Strict; Path=\/trusted\//);assert.equal(v.includes('; Secure'),origin.startsWith('https:'));token=v.split(';')[0]}},chunks:[],write(raw){if(raw.trim())this.chunks.push(JSON.parse(raw))},writeHead(n){this.status=n},end(raw){this.ended=true;this.data=raw&&JSON.parse(raw);this.emit('finish')}});await servers[host.endsWith(':43873')?ip+':43873':ip].handle(req,res);return res}
 await mod.onStart(ctx);queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n');
@@ -177,6 +177,13 @@ try{
  rows[1].running=true;
  events.splice(0,events.length,...savedEvents);
  const s=await status('snapshot',{},200);assert.equal(s.threads.length,1);assert.equal(s.bots.length,1);assert.equal(s.threads[0].botName,"Scout");
+ assert.equal(s.threads[0].botStyle,s.bots[0].botStyle);
+ const originalBots=ctx.bots.all,team=[...originalBots(),...Array.from({length:47},(_,i)=>({id:'bot'+i,threadId:'thread'+i,name:'Helper '+i}))];
+ ctx.bots.all=()=>team;
+ const portraits=async()=>new Map((await status('snapshot',{},200)).bots.map(b=>[b.id,b.botStyle]));
+ const first=await portraits();assert.equal(new Set(first.values()).size,48);
+ team[0].name='Renamed';team.reverse();assert.deepEqual(await portraits(),first);
+ ctx.bots.all=originalBots;
  rows.push({id:'child',workspaceId:'a',startedBy:'visible'},{id:'orphan',workspaceId:'a',startedBy:'archived'});
  await restart();
  const family=(await status('snapshot',{},200)).threads;

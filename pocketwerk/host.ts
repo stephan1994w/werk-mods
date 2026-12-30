@@ -660,13 +660,38 @@ function pending(ctx,id){
   });
 }
 function mobileSnapshot(ctx){
+  const bots=ctx.bots.all().filter(b=>b.threadId);
+  const preferred=id=>Array.from(id||'').reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))>>>0,0)%8;
+  // Preserve each bot's appearance across renames, reordering and restarts.
+  const saved=ctx.storage.get('robotStyles')??{};
+  const styles=new Map(),used=new Set(),colors=Array(8).fill(0),heads=Array(6).fill(0);
+  function assign(bot,n){
+    styles.set(bot.id,n);used.add(n);colors[n%8]++;heads[Math.floor(n/8)]++;
+  }
+  for(const bot of bots){
+    const n=saved[bot.id];
+    if(Number.isInteger(n)&&n>=0&&n<48&&!used.has(n))assign(bot,n);
+  }
+  for(const bot of bots){
+    if(styles.has(bot.id))continue;
+    const first=preferred(bot.id),shape=first%2===0?1:0;
+    let best=first+8*shape,score=Infinity;
+    for(let j=0;j<48;j++){
+      const n=(first+j%8)%8+8*((shape+Math.floor(j/8))%6);
+      if(used.has(n)&&used.size<48)continue;
+      const cost=colors[n%8]*2+heads[Math.floor(n/8)];
+      if(cost<score){score=cost;best=n}
+    }
+    assign(bot,best);
+  }
+  if(styles.size!==Object.keys(saved).length||bots.some(b=>styles.get(b.id)!==saved[b.id]))ctx.storage.set('robotStyles',Object.fromEntries(styles));
   const data=snapshot(ctx);
   for(const thread of data.threads){
-    const name=ctx.threads.owner?.(thread.id)?.bot?.name;
-    if(name)thread.botName=name;
+    const bot=ctx.threads.owner?.(thread.id)?.bot;
+    if(bot?.name){thread.botName=bot.name;thread.botStyle=styles.get(bot.id)??preferred(bot.id)}
   }
   data.mobile=true;if(config?.mode==='WireGuard')data.lease=leaseInfo?.();
-  data.bots=ctx.bots.all().filter(b=>b.threadId).map(b=>({id:b.threadId,title:b.name,bot:true,running:ctx.threads.running(b.threadId),phase:phaseOf(ctx.threads.events(b.threadId)??[],ctx.threads.running(b.threadId))}));
+  data.bots=bots.map(b=>({id:b.threadId,title:b.name,bot:true,botStyle:styles.get(b.id),running:ctx.threads.running(b.threadId),phase:phaseOf(ctx.threads.events(b.threadId)??[],ctx.threads.running(b.threadId))}));
   return data;
 }
 function upload(file){

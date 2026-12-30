@@ -4,6 +4,8 @@
 
 ### Pocketwerk
 
+- Bots have 48 possible robot portraits. The same robot marks their threads, even after a rename. Eyes blink unless you prefer reduced motion.
+
 - If Werk briefly disconnects, Pocketwerk retries automatically and keeps your chat and draft open.
 - Android Back and the app’s Back button both ask before discarding a draft, an attachment or an unfinished answer.
 - Quick replies now appear in both live and read-only chats. Messages taken back on the desktop disappear from both.

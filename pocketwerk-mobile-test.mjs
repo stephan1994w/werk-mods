@@ -35,6 +35,17 @@ try{
  const back=page.getByRole('button',{name:'Back',exact:true});
  await page.goto(home+'#/pocket');
  await page.waitForSelector('.glance');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const robots=await page.evaluate(()=>{
+  const sample=document.createElement('div');document.body.append(sample);
+  const name='Scout "A"';
+  sample.innerHTML=task({...data.threads[0],botName:name,botStyle:47});
+  const pip=sample.querySelector('.byBot');
+  const result=[new Set(Array.from({length:48},(_,i)=>botMark(i))).size,pip.getAttribute('aria-label'),pip.textContent,pip.querySelector('svg').clientWidth,getComputedStyle(pip.querySelector('.botEyes')).animationName];
+  sample.remove();return result;
+ });
+ assert.deepEqual(robots,[48,'Scout "A"','',17,'none']);
+ await page.emulateMedia({reducedMotion:'no-preference'});
  const text=await page.locator('main').textContent();
  for(const label of ['Context full','Step limit reached','Interrupted','need attention'])assert.ok(text.includes(label),label);
  for(const mode of ['light','dark']){
