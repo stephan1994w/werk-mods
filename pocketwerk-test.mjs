@@ -138,6 +138,12 @@ try{
   assert.deepEqual(list.map(m=>m.role),['You','Bot','Schedule','Thread','External','Automation','Prompt']);
   assert.ok(list.every(m=>m.prompt));assert.ok(!JSON.stringify(list).includes('private'));
  }
+ rows[1].running=false;
+ for(const phase of ['context-full','step-limit','interrupted']){
+  events.push({type:'turn.finished',status:phase});
+  assert.equal((await status('snapshot',{},200)).threads[0].phase,phase);
+ }
+ rows[1].running=true;
  events.splice(0,events.length,...savedEvents);
  const s=await status('snapshot',{},200);assert.equal(s.threads.length,1);assert.equal(s.bots.length,1);assert.equal(s.threads[0].botName,"Scout");
  rows.push({id:'child',workspaceId:'a',startedBy:'visible'},{id:'orphan',workspaceId:'a',startedBy:'archived'});

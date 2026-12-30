@@ -168,8 +168,10 @@ function lock(reason=''){
  main.innerHTML='<section class="hero"><h1>Pair with<br>your Mac.</h1>'+artwork.peek+'</section><p>'+'Turn on your VPN and scan the QR in the Pocketwerk sidebar, or choose Use a code.</p><form id="pair-form"><input required aria-label="Pairing code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8-digit code"><button class="primary">Pair device</button></form><p role="alert">'+reason+'</p>';
  $('form').onsubmit=async e=>{e.preventDefault();$('form button').disabled=true;try{await api('pair',{code:$('input').value});readRoute();await refresh()}catch{lock('Check the code or generate a new one on your Mac.')}};
 }
+const attentionLabels=new Map([['blocked','Failed'],['context-full','Context full'],['step-limit','Step limit reached'],['interrupted','Interrupted']]);
 function task(t,hasBranch=false){
- const phase=t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',blocked:'M18 13v7m0 4v.1'}[phase];
+ const warning=attentionLabels.get(t.phase);
+ const phase=warning?'blocked':t.phase,glyph={working:'M13 19h.1M18 19h.1M23 19h.1',draft:'M18 9v9l6 3',review:'M15 14v10M21 14v10',blocked:'M18 13v7m0 4v.1'}[phase];
  const ring=phase==='done'?'<svg class="meter readyLight" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="6" fill="currentColor"/></svg>':'<svg class="meter" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".16" fill="currentColor"/><circle class="rim" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+({done:100,review:100,working:33,blocked:100,draft:100})[phase]+' 100"/><path d="'+glyph+'" stroke-width="2.6"/></svg>';
  const date=new Date(t.updatedAt);
  const robot='<svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M14 8V4M4 14H2v4h2m20-4h2v4h-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="4" r="2" fill="currentColor"/><rect x="4" y="8" width="20" height="15" rx="6" stroke="currentColor" stroke-width="1.8"/><path d="M10 14v3m8-3v3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
@@ -178,13 +180,13 @@ function task(t,hasBranch=false){
  const workspace=!t.bot&&data.spaces.find(w=>w.id===t.workspaceId)?.name;
  const label=workspace?'<span class="threadSpace">'+esc(workspace)+'</span>':'';
  const stamp=tab==='Threads'||tab==='Review'?'<time>'+esc(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</time>':'';
- return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready',blocked:'Failed'})[phase]+'</strong>'+(t.bot?' Bot chat':label+stamp)+'</small></span>'+owner+(hasBranch===true?'':'›'),'t'+chats().indexOf(t),'row task '+phase+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
+ return button(badge+'<span class="grow"><b>'+esc(t.title||'Untitled')+'</b><small><strong>'+(warning||({working:'Working',draft:'Idle',review:'Decision needed',done:'Ready'})[phase])+'</strong>'+(t.bot?' Bot chat':label+stamp)+'</small></span>'+owner+(hasBranch===true?'':'›'),'t'+chats().indexOf(t),'row task '+phase+'Task'+(t.bot?' directBot':t.botName?' ownedThread':''));
 }
 function spaceIcon(i){return '<span class="folder f'+i%3+'">'+svg(7+i%3)+'</span>'}
 function spaceStatus(rows){
  const waiting=rows.filter(t=>t.phase==='review').length,working=rows.filter(t=>t.running).length;
- const failed=rows.filter(t=>t.phase==='blocked').length;
- return waiting?'<span class="reviewTask">'+waiting+' waiting</span>':working?'<span class="workingTask">'+working+' working</span>':failed?'<span class="blockedTask">'+failed+' failed</span>':rows.length+(rows.length===1?' thread':' threads');
+ const attention=rows.filter(t=>attentionLabels.has(t.phase)).length;
+ return waiting?'<span class="reviewTask">'+waiting+' waiting</span>':working?'<span class="workingTask">'+working+' working</span>':attention?'<span class="blockedTask">'+attention+' needing attention</span>':rows.length+(rows.length===1?' thread':' threads');
 }
 // Preserve activity order: the first active descendant brings its family forward.
 const pocketOpen=new Map(),directoryClosed=new Set();
@@ -350,7 +352,8 @@ document.addEventListener('submit',e=>{
 });
 function horizon(running){
  const waiting=requestsFor().length,n=running.length;
- const title=n?n+' '+(n===1?'thread':'threads')+' <span class="typeAccent">running</span>':'All <span class="typeAccent">quiet</span>';
+ const attention=chats().filter(t=>attentionLabels.has(t.phase)).length;
+ const title=n?n+' '+(n===1?'thread':'threads')+' <span class="typeAccent">running</span>':attention?attention+' '+(attention===1?'needs':'need')+' attention':'All <span class="typeAccent">quiet</span>';
  const sub=waiting?'<span class="decide">'+waiting+' decision'+(waiting===1?'':'s')+' needed</span>':'';
  return '<div class="horizon">'+button((n?gear:moon)+'<span class="activityCopy"><b>'+title+'</b>'+sub+'</span>',n?'Running':'Threads','pulseHead')+'</div>';
 }

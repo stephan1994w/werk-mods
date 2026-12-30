@@ -765,6 +765,7 @@ function phaseOf(events,running){
     if(e.type==='turn.finished'){
       if(running)return 'working';
       if(e.status==='completed')return 'done';
+      if(['context-full','step-limit','interrupted'].includes(e.status))return e.status;
       if(['error','failed'].includes(e.status))return 'blocked';
       break;
     }
