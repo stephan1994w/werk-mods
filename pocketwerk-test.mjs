@@ -140,6 +140,7 @@ try{
   assert.deepEqual(list.map(m=>m.text),['Saved question','Saved answer']);
   assert.ok(!JSON.stringify(list).includes('not for mobile'));
  }
+ assert.deepEqual((await status('thread',{id:'visible'},200)).map(m=>m.seq),[0,1]);
  const cold=await post('stream',{id:'visible'});
  assert.equal(cold.chunks[0].messages.at(-1).text,'Saved answer');
  events.push(...disk,{type:'turn.replied',seq:3,text:'Live reply'});notify('visible');

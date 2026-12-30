@@ -93,6 +93,24 @@ try{
  await page.click('#jump');messages.push({role:'Werk',text:'Another reply'});
  await page.evaluate(()=>poll());await page.waitForSelector('#rows > div:nth-child(39)');
  assert.ok(await page.locator('#log').evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop<2));
+ // At the history limit a long row drops out and all later indices shift.
+ messages.splice(0,messages.length,...Array.from({length:40},(_,seq)=>({role:'Werk',seq,text:seq===0?'Tall row '.repeat(40):'Repeated text'})));
+ await page.evaluate(()=>refresh(true));
+ const anchor=()=>page.evaluate(()=>{
+  const log=document.querySelector('#log'),top=log.getBoundingClientRect().top;
+  const i=[...document.querySelector('#rows').children].findIndex(row=>row.getBoundingClientRect().bottom>top);
+  return [messages[i].seq,Math.round(document.querySelector('#rows').children[i].getBoundingClientRect().top-top)];
+ });
+ await page.evaluate(()=>{
+  const log=document.querySelector('#log');
+  log.scrollTop+=document.querySelector('#rows').children[6].getBoundingClientRect().top-log.getBoundingClientRect().top+7;
+ });
+ await page.waitForFunction(()=>!following);
+ const before=await anchor();assert.equal(before[0],6);
+ messages.shift();messages.push({role:'Werk',seq:40,text:'Newest'});
+ await page.evaluate(()=>refresh(true));assert.deepEqual(await anchor(),before);
+ messages.splice(0,8);await page.evaluate(()=>refresh(true));
+ assert.equal(await page.locator('#log').evaluate(el=>el.scrollTop),0);
  assert.deepEqual(errors,[]);
  console.log('Mobile navigation, attachments, drafts, reconnect, authors, attention and read-only polling passed');
 }finally{await browser.close()}

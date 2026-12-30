@@ -239,8 +239,17 @@ function paint(chat,first=false){
   if(receipt)delete $('#waiting').dataset.receipt;
   paintQueue(chat.queued);
  }
- const from=chat.from??0;messages=messages.slice(0,from).concat(chat.messages||[]);
  const rows=$('#rows');
+ // Read-only history slides forward at 40 messages. Anchor to the first visible
+ // event and its offset, not its row index (repeated text is common).
+ let anchor;
+ if(!data.mobile&&!follow){
+  const top=log.getBoundingClientRect().top;
+  const index=[...rows.children].findIndex(row=>row.getBoundingClientRect().bottom>top);
+  const seq=messages[index]?.seq;
+  if(seq!=null)anchor={seq,offset:rows.children[index].getBoundingClientRect().top-top};
+ }
+ const from=chat.from??0;messages=messages.slice(0,from).concat(chat.messages||[]);
  // Keep raw message indices for stream patches. Only fold the visible rows.
  const display=[];let group;
  for(const m of messages){
@@ -269,6 +278,11 @@ function paint(chat,first=false){
  $('#live').classList.toggle('active',!!running&&!requests.length);
  $('#live').classList.toggle('waiting',!!requests.length);clock();
  $('#empty').hidden=!!messages.length||!!running||!!requests.length;
+ if(anchor){
+  const index=messages.findIndex(m=>m.seq===anchor.seq);
+  if(index>=0)log.scrollTop+=rows.children[index].getBoundingClientRect().top-log.getBoundingClientRect().top-anchor.offset;
+  else if(messages[0]?.seq>anchor.seq)log.scrollTop=0;
+ }
  if(follow)bottom();else $('#jump').hidden=log.scrollHeight-log.scrollTop-log.clientHeight<40;
 }
 function clock(){if($('#live'))$('#live').textContent=liveState+(activeSince?' for '+Math.max(0,Math.floor((Date.now()-activeSince)/1000))+'s':'')}

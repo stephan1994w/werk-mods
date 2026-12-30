@@ -788,15 +788,16 @@ function historyFor(events){
   const messages=[];
   let reply;
   for(const e of events){
+    const seq=Number.isSafeInteger(e.seq)?e.seq:undefined;
     if(e.type==='assistant.delta'&&typeof e.text==='string'){
-      if(!reply){reply={role:'Werk',text:''};messages.push(reply)}
+      if(!reply){reply={role:'Werk',seq,text:''};messages.push(reply)}
       if(reply.text.length<12000)reply.text=(reply.text+e.text).slice(0,12000);
     }else if(e.type==='turn.replied'){
       reply=undefined;
-      if(typeof e.text==='string')messages.push({role:'Werk',text:e.text.slice(0,12000)});
+      if(typeof e.text==='string')messages.push({role:'Werk',seq,text:e.text.slice(0,12000)});
     }else if(['turn.started','turn.steered'].includes(e.type)){
       reply=undefined;
-      if(typeof e.text==='string')messages.push({prompt:true,role:promptRole(e),text:e.text.slice(0,12000)});
+      if(typeof e.text==='string')messages.push({prompt:true,role:promptRole(e),seq,text:e.text.slice(0,12000)});
     }else if(e.type==='turn.finished'||e.type==='tool.started')reply=undefined;
     if(messages.length>40)messages.shift();
   }
