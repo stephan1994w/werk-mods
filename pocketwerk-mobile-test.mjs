@@ -1,0 +1,86 @@
+// Install playwright-core outside the repo and set NODE_PATH to its node_modules.
+// Run with node pocketwerk-mobile-test.mjs and local Chrome. No server or paired device needed.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+const {chromium}=createRequire(import.meta.url)('playwright-core');
+const browser=await chromium.launch({channel:'chrome'});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
+ page.setDefaultTimeout(4000);
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ const home='https://pocketwerk.test/';
+ const snapshot={mobile:true,spaces:[{id:'a',name:'Workspace'}],bots:[],threads:[
+  {id:'one',workspaceId:'a',title:'Example',phase:'context-full',updatedAt:1},
+  {id:'two',workspaceId:'a',title:'Second',phase:'step-limit',updatedAt:2},
+  {id:'three',workspaceId:'a',title:'Third',phase:'interrupted',updatedAt:3}
+ ]};
+ const messages=[{role:'Schedule',prompt:true,text:'Daily check'},{role:'Werk',text:'Checked'}];
+ const requests=[{questions:[{type:'text',prompt:'Notes',multiline:true},{type:'text',prompt:'Additional notes',multiline:true}]}];
+ let offline=false;
+ await page.route('**/*',route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==='/trusted/stream')return; // Keep the live request open until aborted.
+  if(path.startsWith('/trusted/')){
+   const json={snapshot,chat:{messages,requests},thread:messages,models:{models:[]}}[path.slice(9)];
+   return route.fulfill({status:offline?503:200,json});
+  }
+  const file=path==='/'?'index.html':path.slice(1);
+  if(!['index.html','style.css','app.js','chat.js','liquid.js'].includes(file))return route.abort();
+  return route.fulfill({path:fileURLToPath(new URL('./pocketwerk/'+file,import.meta.url))});
+ });
+ let prompts=0;
+ page.on('dialog',dialog=>{prompts++;return dialog.dismiss()});
+ const back=page.getByRole('button',{name:'Back',exact:true});
+ await page.goto(home+'#/pocket');
+ await page.waitForSelector('.glance');
+ const text=await page.locator('main').textContent();
+ for(const label of ['Context full','Step limit reached','Interrupted','need attention'])assert.ok(text.includes(label),label);
+ for(const tab of ['Bots','Threads']){
+  await page.click(`[data-key="${tab}"]`);
+  await page.click('[data-key="New"]');
+  await back.click();
+  assert.equal(new URL(page.url()).hash,'#/'+tab.toLowerCase());
+ }
+ await page.click('[data-key="New"]');
+ await page.click('#space');await page.click('[data-space]');
+ await page.locator('#send textarea').focus();await page.keyboard.press('Shift+Tab');
+ assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Attach file');
+ const picker=page.waitForEvent('filechooser');await page.keyboard.press('Enter');
+ await (await picker).setFiles({name:'note.txt',mimeType:'text/plain',buffer:Buffer.from('fixture')});
+ await back.click();assert.equal(prompts,1);
+ const browserBack=()=>page.evaluate(()=>new Promise(resolve=>{
+  window.addEventListener('popstate',()=>resolve(location.hash),{once:true});history.back();
+ }));
+ assert.ok((await browserBack()).startsWith('#/new'));
+ assert.equal(await page.locator('#send input').evaluate(el=>el.files.length),1);
+ assert.equal(prompts,2);
+ await page.goto('about:blank');await page.goto(home+'#/pocket');
+ await page.getByText('Example',{exact:true}).click();
+ await page.waitForSelector('#decide textarea');
+ assert.equal(await page.locator('.speaker.me').textContent(),'Schedule');
+ await page.locator('#decide textarea').last().fill('unfinished');
+ await back.click();assert.equal(prompts,3);
+ assert.ok((await browserBack()).includes('thread=one'));assert.equal(prompts,4);
+ await page.fill('#send textarea','draft');
+ offline=true;
+ await page.evaluate(()=>syncChat().catch(handleSyncError));
+ await page.waitForSelector('dialog[open]');offline=false;
+ await page.waitForFunction(()=>!document.querySelector('dialog[open]'));
+ assert.equal(await page.inputValue('#send textarea'),'draft');
+ assert.equal(await page.locator('#decide textarea').last().inputValue(),'unfinished');
+ snapshot.mobile=false;
+ for(let i=0;i<35;i++)messages.push({role:'Werk',text:'Long message '+i+' with enough text to fill the viewport.'});
+ await page.reload();await page.waitForSelector('#rows > div:nth-child(37)');
+ await page.evaluate(()=>document.querySelector('#log').scrollTop=123);
+ await page.waitForFunction(()=>!following);
+ messages.push({role:'Werk',text:'New reply'});
+ await page.evaluate(()=>poll());await page.waitForSelector('#rows > div:nth-child(38)');
+ assert.equal(await page.locator('#log').evaluate(el=>el.scrollTop),123);
+ await page.click('#jump');messages.push({role:'Werk',text:'Another reply'});
+ await page.evaluate(()=>poll());await page.waitForSelector('#rows > div:nth-child(39)');
+ assert.ok(await page.locator('#log').evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop<2));
+ assert.deepEqual(errors,[]);
+ console.log('Mobile navigation, attachments, drafts, reconnect, authors, attention and read-only polling passed');
+}finally{await browser.close()}
