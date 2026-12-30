@@ -273,7 +273,7 @@ function paint(chat,first=false){
 }
 function clock(){if($('#live'))$('#live').textContent=liveState+(activeSince?' for '+Math.max(0,Math.floor((Date.now()-activeSince)/1000))+'s':'')}
 setInterval(clock,1000);
-function chatBack(){return button('<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>','back','goBack')}
+function chatBack(){return '<button class="goBack" data-key="back" aria-label="Back"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>'}
 function setupModel(id){
  const bar=document.createElement('button');bar.id='modelBar';bar.textContent='Model and context';bar.setAttribute('aria-haspopup','dialog');
  $('#send').before(bar);
@@ -334,7 +334,6 @@ function enterChat(t,chat){
  endChat();$('header').replaceChildren();chatId=t.id;document.body.classList.add('chatting');
  const space=t.bot?'Bot':data.spaces.find(w=>w.id===t.workspaceId)?.name;
  main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>'+esc(t.title||'Untitled')+'</b><small>'+esc(space)+'</small></div>'+toggle()+'</div><div id="log"><div id="rows"></div><p id="empty">No cached messages yet.</p><div id="decide"></div><div id="live" role="status"></div></div><div id="dock"><button id="jump" hidden aria-label="Jump to latest">↓</button><small id="filename"></small>'+(data.mobile?messageForm(t.bot):'')+'</div>';
- $('.goBack').setAttribute('aria-label','Back');
  if(data.mobile&&!t.bot)setupModel(t.id);
  trackChat();
  paint(chat,true);if(data.mobile)startStream();

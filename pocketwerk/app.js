@@ -27,9 +27,9 @@ const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 let data,tab='Pocket',selected='',messages=[],query='',seq=0;
 const expanded=new Set();
 const sections=['Pocket','Running','Threads','New','Bots','Review'];
-let project='',build='';
+let project='',build='',newFrom='Pocket';
 function route(){
- const params=new URLSearchParams();if(project)params.set('workspace',project);if(selected)params.set('thread',selected);if(build&&selected)params.set('preview',build);
+ const params=new URLSearchParams();if(tab==='New')params.set('from',newFrom);if(project)params.set('workspace',project);if(selected)params.set('thread',selected);if(build&&selected)params.set('preview',build);
  return '#/'+tab.toLowerCase()+(params.size?'?'+params:'');
 }
 function saveRoute(replace=false){
@@ -38,7 +38,8 @@ function saveRoute(replace=false){
 function readRoute(){
  const [path,search]=location.hash.slice(2).split('?'),params=new URLSearchParams(search);
  tab=sections.find(s=>s.toLowerCase()===path)||'Pocket';
- project=tab==='Threads'?params.get('workspace')||'':'';
+ if(tab==='New')newFrom=sections.find(s=>s!=='New'&&s===params.get('from'))||'Pocket';
+ project=tab==='Threads'||(tab==='New'&&newFrom==='Threads')?params.get('workspace')||'':'';
  selected=tab==='New'?'':params.get('thread')||'';
  build=selected?params.get('preview')||'':'';
 }
@@ -450,7 +451,7 @@ document.onclick=async e=>{
    return perform(async()=>{await api('act',{kind:'decision',decision,id:selected,requestId:req.requestId,detail:req.detail});await syncChat().catch(handleSyncError)},e.target.closest('.question')||main);
  }
  if(!canLeaveDraft())return;
- if(k==='back'&&tab==='New'){tab='Pocket'}
+ if(k==='back'&&tab==='New')tab=newFrom;
  if(k==='renew'||k==='disable'){
    if(!confirm(k==='renew'?'Refresh only the Pocketwerk UDP 51822 rule?':'Turn off phone access until you re-enable it on the Mac? Your VPN stays on.'))return;
    return perform(async()=>{if(k==='disable'){await api('act',{kind:'disable',confirm:true});lock('Phone access disabled.')}else{await api('act',{kind:'refresh'});await refresh();if(settings.open)openSettings()}},settings);
@@ -462,7 +463,9 @@ document.onclick=async e=>{
  if(k.startsWith('t')){selected=chats()[+k.slice(1)].id;saveRoute();await refresh()}
  else{
   selected='';messages=[];
-  if(k!=='back'){
+  if(k==='New'){
+   newFrom=tab;tab='New';
+  }else if(k!=='back'){
    query='';project=k.startsWith('project:')?data.spaces[Number(k.slice(8))].id:'';
    tab=project?'Threads':k;
   }
