@@ -45,11 +45,16 @@ function openLink(link){
  dialog.querySelector('a').href=url;dialog.querySelector('button').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
  document.body.append(dialog);dialog.showModal();const frame=dialog.querySelector('iframe');if(frame)frame.src=url;
 }
+function choiceLabel(option,recommended){
+ const match=option.recommended===true||(typeof recommended==='string'&&recommended.trim()&&
+  [option.label,option.value].some(v=>typeof v==='string'&&v.trim()===recommended.trim()));
+ return esc(option.label)+(match?' <small class="choiceTag">Recommended</small>':'');
+}
 function questionCard(r,i){
  const fields=r.questions.map((q,j)=>{
   const options=q.type==='choice'?q.options:q.type==='confirm'?(q.labels||['Yes','No']).map(label=>({label})):[];
   const field=q.multiline?'textarea':'input';
-  return '<fieldset><legend>'+esc(q.prompt)+'</legend>'+(q.details?'<div class="details">'+rich(q.details)+'</div>':'')+options.map((o,k)=>'<label class="pick"><input type="'+(q.multiple?'checkbox':'radio')+'" name="q'+j+'" value="'+k+'"><span>'+esc(o.label)+(o.label===q.recommended?'<small>Recommended</small>':'')+(o.description?'<em>'+esc(o.description)+'</em>':'')+'</span></label>').join('')+'<'+field+' class="custom" aria-label="'+attr(q.prompt)+'" maxlength="8000" placeholder="'+attr(q.placeholder||(options.length?'Or write your own answer':'Your answer'))+'" '+(q.multiline?'rows="3">'+esc(q.default||'')+'</textarea>':'value="'+attr(q.default||'')+'">')+'</fieldset>';
+  return '<fieldset><legend>'+esc(q.prompt)+'</legend>'+(q.details?'<div class="details">'+rich(q.details)+'</div>':'')+options.map((o,k)=>'<label class="pick"><input type="'+(q.multiple?'checkbox':'radio')+'" name="q'+j+'" value="'+k+'"><span>'+choiceLabel(o,q.recommended)+(o.description?'<em>'+esc(o.description)+'</em>':'')+'</span></label>').join('')+'<'+field+' class="custom" aria-label="'+attr(q.prompt)+'" maxlength="8000" placeholder="'+attr(q.placeholder||(options.length?'Or write your own answer':'Your answer'))+'" '+(q.multiline?'rows="3">'+esc(q.default||'')+'</textarea>':'value="'+attr(q.default||'')+'">')+'</fieldset>';
  }).join('');
  return '<form class="question" data-index="'+i+'">'+fields+'<div class="decisionActions"><button type="button" data-skip>Skip</button><button class="primary">Send answer</button></div></form>';
 }
@@ -95,7 +100,7 @@ function werkCard(view){
    if(depth>10||--budget<0)throw Error('Card too deep');
    const {type,props:p={},children=[],on}=elements[key];
    const nested=()=>children.map(k=>band(k,depth+1)).join('');
-   const line=(label,value)=>'<div class="cardLine"><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>';
+   const line=(label,value,tag)=>'<div class="cardLine"><span>'+esc(label)+(tag?' <small class="choiceTag">'+esc(tag)+'</small>':'')+'</span><b>'+esc(value)+'</b></div>';
    const action=on?.press;
    const link=action?.action==='open'?webAddress(action.params?.url):'';
    const act=label=>link?'<a href="'+attr(link)+'" rel="noreferrer noopener">'+esc(label)+'</a>':action?.action==='reply'&&typeof action.params?.text==='string'?'<button class="replyBtn" data-reply="'+attr(action.params.text)+'">'+esc(label)+'</button>':'';
@@ -103,7 +108,7 @@ function werkCard(view){
     case 'Rows':case 'Stack':return nested();
     case 'Section':case 'Group':return '<small>'+esc(p.label)+'</small>'+nested();
     case 'Tabs':return children.map((k,i)=>'<details><summary>'+esc(p.tabs[i].label)+'</summary>'+band(k,depth+1)+'</details>').join('');
-    case 'Row':return line(p.title,p.value||p.tag?.label)+'<small>'+[p.sub,p.qualifier,p.valueSub].filter(Boolean).map(v=>esc(v)).join('<br>')+'</small>'+nested()+act(p.button||'Open');
+    case 'Row':return line(p.title,p.value,p.tag?.label)+'<small>'+[p.sub,p.qualifier,p.valueSub].filter(Boolean).map(v=>esc(v)).join('<br>')+'</small>'+nested()+act(p.button||'Open');
     case 'Headline':return line(p.title,p.value)+esc(p.detail);
     case 'Text':return '<small>'+esc(p.label)+'</small>'+rich(p.text);
     case 'Stats':case 'Fields':return p.items.map(x=>line(x.label,x.value)).join('');
@@ -111,7 +116,7 @@ function werkCard(view){
     case 'Progress':return line(p.label,p.value+' / '+(p.max||100))+'<progress max="'+Number(p.max||100)+'" value="'+Number(p.value)+'"></progress>'+esc(p.detail);
     case 'Steps':return p.steps.map((x,i)=>line(x,i<p.at?'✓':i===p.at?'Now':'')).join('');
     case 'Form':return p.fields.map(f=>'<label>'+esc(f.label)+'<textarea class="custom" data-field="'+attr(f.name)+'" placeholder="'+attr(f.placeholder)+'">'+esc(f.value)+'</textarea></label>').join('');
-    case 'Choice':return p.options.map(o=>'<label class="pick"><input type="'+(p.multiple?'checkbox':'radio')+'" name="view'+budget+'" data-field="'+attr(p.name)+'" value="'+attr(o.value||o.label)+'" '+(p.picked?.includes(o.value||o.label)?'checked':'')+'><span>'+esc(o.label)+'<em>'+esc(o.detail)+'</em></span></label>').join('');
+    case 'Choice':return p.options.map(o=>'<label class="pick"><input type="'+(p.multiple?'checkbox':'radio')+'" name="view'+budget+'" data-field="'+attr(p.name)+'" value="'+attr(o.value||o.label)+'" '+(p.picked?.includes(o.value||o.label)?'checked':'')+'><span>'+choiceLabel(o,p.recommended)+'<em>'+esc(o.detail)+'</em></span></label>').join('');
     case 'Button':return act(p.label)||'<small>Open this action on your Mac</small>';
     default:return '<small>View '+esc(type)+' on your Mac</small>';
    }

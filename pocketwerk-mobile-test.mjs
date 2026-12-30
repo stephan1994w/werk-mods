@@ -17,7 +17,7 @@ try{
   {id:'three',workspaceId:'a',title:'Third',phase:'interrupted',updatedAt:3}
  ]};
  const messages=[{role:'Schedule',prompt:true,text:'Daily check'},{role:'Werk',text:'Checked'}];
- const requests=[{questions:[{type:'text',prompt:'Notes',multiline:true},{type:'text',prompt:'Additional notes',multiline:true}]}];
+ const requests=[{questions:[{type:'choice',prompt:'Pick one',recommended:'Second option',options:[{label:'First option'},{label:'Second option',description:'More detail'}]},{type:'text',prompt:'Notes',multiline:true},{type:'text',prompt:'Additional notes',multiline:true}]}];
  let offline=false;
  await page.route('**/*',route=>{
   const path=new URL(route.request().url()).pathname;
@@ -82,6 +82,17 @@ try{
  await page.goto('about:blank');await page.goto(home+'#/pocket');
  await page.getByText('Example',{exact:true}).click();
  await page.waitForSelector('#decide textarea');
+ const tag=page.locator('#decide .choiceTag');
+ assert.equal(await tag.count(),1);assert.ok(await tag.isVisible());
+ assert.equal(await page.locator('#decide :checked').count(),0);
+ await tag.click();assert.ok(await page.locator('#decide input[value="1"]').isChecked());
+ await page.locator('#decide input[value="0"]').check();
+ assert.equal(await tag.textContent(),'Recommended');
+ assert.deepEqual(await page.evaluate(()=>{
+  const box=document.createElement('div');
+  box.innerHTML=werkCard({spec:{root:'r',elements:{r:{type:'Row',props:{title:'Plan',value:'$10',tag:{label:'Recommended'}}}}}});
+  return [box.querySelector('.choiceTag').textContent,box.querySelector('.cardLine b').textContent,choiceLabel({label:'Plain'})];
+ }),['Recommended','$10','Plain']);
  assert.equal(await page.locator('.speaker.me').textContent(),'Schedule');
  await page.locator('#decide textarea').last().fill('unfinished');
  await back.click();assert.equal(prompts,3);

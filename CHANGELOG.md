@@ -4,6 +4,7 @@
 
 ### Pocketwerk
 
+- A “Recommended” badge shows which option Werk suggests without selecting it for you.
 - Bots have 48 possible robot portraits. The same robot marks their threads, even after a rename. Eyes blink unless you prefer reduced motion.
 
 - If Werk briefly disconnects, Pocketwerk retries automatically and keeps your chat and draft open.
