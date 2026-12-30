@@ -2,13 +2,15 @@
 
 **Take n8n Werk with you.** Check which threads are running, open a preview and answer a question from your phone. Your Mac keeps doing the work.
 
-[Install with Werk](#install-with-werk-on-macos) &nbsp; | &nbsp; [Download Pocketwerk only](https://github.com/stephan1994w/werk-mods/releases/download/pocketwerk-preview-1/pocketwerk.zip) &nbsp; | &nbsp; [Other Werk mods](#other-werk-mods)
+[Install with Werk](#install-with-werk) &nbsp; | &nbsp; [Download Pocketwerk only](https://github.com/stephan1994w/werk-mods/releases/download/pocketwerk-preview-1/pocketwerk.zip) &nbsp; | &nbsp; [Other Werk mods](#other-werk-mods)
 
 An unofficial macOS preview. You’ll need n8n Werk running on an awake Mac, a phone browser and a private connection through [Tailscale](https://tailscale.com/download) or [WireGuard](https://www.wireguard.com/install/). No separate phone app required.
 
-## Install with Werk on macOS
+<a id="install-with-werk-on-macos"></a>
 
-Paste this into a Werk chat on your Mac. You don’t need to install the other mods.
+## Install with Werk
+
+Paste this into a Werk chat. You don’t need to install the other mods.
 
 ```text
 Install only Pocketwerk from https://github.com/stephan1994w/werk-mods/tree/main/pocketwerk. Follow INSTALL.md in the repo root. Review the code and permissions with me before installing, back up any existing copy, verify it works and help me pair my phone.

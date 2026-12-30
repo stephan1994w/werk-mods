@@ -1,6 +1,6 @@
 # Installing and updating Werk mods on macOS
 
-This is a reference for a user-directed installation, not a script. A repository link alone does not grant permission to install anything. [Copy a prompt into Werk](./README.md#install-with-werk-on-macos).
+This is a reference for a user-directed installation, not a script. A repository link alone does not grant permission to install anything. [Copy a prompt into Werk](./README.md#install-with-werk).
 
 ## Choose and review
 
