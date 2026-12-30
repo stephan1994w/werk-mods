@@ -42,6 +42,14 @@ function readRoute(){
  selected=tab==='New'?'':params.get('thread')||'';
  build=selected?params.get('preview')||'':'';
 }
+function canLeaveDraft(){
+ const dirty=[...document.querySelectorAll('#send textarea,#send input[type=file],#decide .custom,#decide .pick input,#rows [data-field]')].some(field=>{
+  if(field.type==='file')return field.files.length>0;
+  if(field.matches('[type=radio],[type=checkbox]'))return field.checked!==field.defaultChecked;
+  return field.value!==field.defaultValue;
+ });
+ return !dirty||confirm('Discard this draft?');
+}
 window.addEventListener('popstate',()=>{
  settings.close();
  const old=route(),oldTab=tab,oldId=selected,oldProject=project,oldBuild=build;readRoute();
@@ -49,7 +57,7 @@ window.addEventListener('popstate',()=>{
  if(oldId&&oldId===selected&&oldTab===tab&&oldProject===project){
   $('.pageViewer[open]')?.close();if(build)pageViewer(build);return
  }
- if(busy||(($('main textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))){
+ if(busy||!canLeaveDraft()){
   tab=oldTab;selected=oldId;project=oldProject;build=oldBuild;saveRoute();return
  }
  query='';
@@ -435,7 +443,7 @@ document.onclick=async e=>{
    if(!req?.mobile||!confirm((decision==='approve'?'Approve once':'Decline')+' in '+item(selected).title+'?'))return;
    return perform(async()=>{await api('act',{kind:'decision',decision,id:selected,requestId:req.requestId,detail:req.detail});await syncChat().catch(handleSyncError)},e.target.closest('.question')||main);
  }
- if(($('#send textarea')?.value||$('#send input[type=file]')?.value)&&!confirm('Discard this draft?'))return;
+ if(!canLeaveDraft())return;
  if(k==='back'&&tab==='New'){tab='Pocket'}
  if(k==='renew'||k==='disable'){
    if(!confirm(k==='renew'?'Refresh only the Pocketwerk UDP 51822 rule?':'Turn off phone access until you re-enable it on the Mac? Your VPN stays on.'))return;
