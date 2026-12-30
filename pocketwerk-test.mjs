@@ -113,6 +113,17 @@ try{
  assert.ok(!JSON.stringify(store.get('trustedDevices')).includes(token.slice(9)));
  const restart=async()=>{mod.onStop();mod=boot();await mod.onStart(ctx);queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n')};
  await restart();await status('snapshot',{},200);await status('pair',{code},401);
+ const previous=queueSocket;previous.emit('close');
+ await status('snapshot',{},503);
+ await status('stream',{id:'visible'},503);
+ await new Promise(resolve=>setTimeout(resolve,5100));
+ assert.notEqual(queueSocket,previous);
+ const write=queueSocket.write;let held;
+ queueSocket.write=line=>{held=line};
+ queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n');
+ await status('chat',{id:'visible'},503);await status('thread',{id:'visible'},503);
+ queueSocket.write=write;queueSocket.write(held);
+ await status('chat',{id:'visible'},200);await status('chat',{id:'archived'},404);
  const s=await status('snapshot',{},200);assert.equal(s.threads.length,1);assert.equal(s.bots.length,1);assert.equal(s.threads[0].botName,"Scout");
  rows.push({id:'child',workspaceId:'a',startedBy:'visible'},{id:'orphan',workspaceId:'a',startedBy:'archived'});
  await restart();

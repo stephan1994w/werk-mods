@@ -147,6 +147,7 @@ async function api(route,body={}){
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),route==='upgrade'?70000:['act','page','subscriptions','models'].includes(route)?30000:9000);
  try{
   const response=await fetch('/trusted/'+route,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
+  if(response.status===503&&['snapshot','chat','thread'].includes(route)){pause();throw Error('offline')}
   if(!response.ok)throw Error(String(response.status));return await response.json();
  }catch(e){if(e instanceof TypeError||e.name==='AbortError'){if(!['pair','logout','upgrade','upgradeName','exchange','confirmUpgrade'].includes(route))pause();throw Error('offline')}throw e}
  finally{clearTimeout(timer)}

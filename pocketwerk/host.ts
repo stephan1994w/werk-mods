@@ -370,7 +370,7 @@ function queueUpdate(ctx,p){
 function watchQueues(ctx){
  let socket,timer,closed=false;
  const connect=()=>{
-  let buffer='',hello=false,skip=false,serial=0,refreshTimer;
+  let buffer='',hello=false,skip=false,serial=0,refreshTimer,indexTimer;
   const pending=new Map(),calls=new Map();
   desktop=(name,args)=>new Promise((resolve,reject)=>{
    if(!hello||closed||calls.size>=12)return reject(Error('Desktop unavailable'));
@@ -386,10 +386,14 @@ function watchQueues(ctx){
   }
   function refreshIndex(){
    if(closed||!hello)return;
+   clearTimeout(indexTimer);
    pending.clear();
    const enabled=new Set(spacesFor(ctx).filter(w=>w.enabled).map(w=>w.id));
    for(const space of visibleBySpace.keys())if(!enabled.has(space))visibleBySpace.delete(space);
+   // Retry missing or malformed pages even if no more desktop events arrive.
+   indexTimer=setTimeout(refreshIndex,5000);
    for(const space of enabled)request(space);
+   if(!enabled.size)clearTimeout(indexTimer);
   }
   refreshSpaces=refreshIndex;
   function receiveIndex(p){
@@ -400,6 +404,7 @@ function watchQueues(ctx){
    for(const row of rows)if(row.workspaceId===space&&!row.archivedAt){ids.set(row.id,row.startedBy);threadModels.set(row.id,{modelId:row.modelId,contextLimit:row.contextLimit})}
    if(p.value.hasMore&&rows.length)return request(space,offset+rows.length,ids);
    visibleBySpace.set(space,ids);
+   if(!pending.size&&spacesFor(ctx).every(w=>!w.enabled||visibleBySpace.has(w.id)))clearTimeout(indexTimer);
    for(const v of viewers)if(!queueAllowed(ctx,v.id))v.wake();
   }
   socket=createConnection(join(homedir(),'Library/Application Support/n8n Werk/host.sock'));
@@ -422,7 +427,7 @@ function watchQueues(ctx){
    }
   });
   socket.on('error',()=>socket.destroy());
-  socket.on('close',()=>{hello=false;for(const done of calls.values())done({error:true});threadModels.clear();clearTimeout(refreshTimer);visibleBySpace.clear();if(closed)return;queueConnected=false;queues.clear();for(const v of viewers)v.wake();timer=setTimeout(connect,5000)});
+  socket.on('close',()=>{hello=false;for(const done of calls.values())done({error:true});threadModels.clear();clearTimeout(refreshTimer);clearTimeout(indexTimer);visibleBySpace.clear();if(closed)return;queueConnected=false;queues.clear();for(const v of viewers)v.wake();timer=setTimeout(connect,5000)});
  };
  connect();return ()=>{closed=true;visibleBySpace.clear();clearTimeout(timer);socket?.destroy();queues.clear();queueConnected=false};
 }
@@ -897,6 +902,9 @@ export default {
           session.until=session.last+trustSeconds*1000;
           saveTrusted();rememberCookie(res,raw,trustSeconds);
         }
+        // An incomplete visibility index is not evidence of removal. Never serve stale IDs.
+        if(['/snapshot','/thread','/chat','/stream'].includes(req.url)&&
+          (!queueConnected||spacesFor(ctx).some(w=>w.enabled&&!visibleBySpace.has(w.id))))return send(503);
         const data=config.full?mobileSnapshot(ctx):snapshot(ctx);
         if(config.full&&req.url==='/models')return await modelControl(ctx,input,session,data,send);
         if(config.full&&req.url==='/subscriptions')return await subscriptions(input,session,send);
