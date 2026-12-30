@@ -231,7 +231,7 @@ function startPhone(ctx,handle){
     if(!valid(input)||!addresses(input.mode).includes(input.mac))throw Error('Connect your VPN and check both private addresses.');
     const {mode,mac,peer,full}=input,prior=config;
     const dns=mode==='Tailscale'&&input.https===true?await tlsFor(mac):undefined;
-    if(!await ctx.ui.confirm({title:'Enable Pocketwerk on '+mode+'?',message:(dns?'HTTPS for '+dns+'. This hostname appears in public certificate records. ':'')+'Only '+peer+' can pair with '+mac+'. '+(full?'Allow messages, files, all bot chats and supported approvals using your Mac permissions.':'Read thread history only.')+(devices.size?' Existing pairings will be revoked.':'')+(mode==='Tailscale'?' Scan only with your own phone. Trust expires after 30 inactive days.':''),confirmLabel:mode==='Tailscale'?'Enable and show QR':'Enable'}))return false;
+    if(!await ctx.ui.confirm({title:'Enable Pocketwerk on '+mode+'?',message:(dns?'HTTPS for '+dns+'. This hostname appears in public certificate records. ':'')+'Only '+peer+' can pair with '+mac+'. '+(full?'Allow messages, files, all bot chats and supported approvals using your Mac permissions. Includes model changes and ChatGPT reconnection over HTTPS.':'Read thread history only.')+(devices.size?' Existing pairings will be revoked.':'')+(mode==='Tailscale'?' Scan only with your own phone. Trust expires after 30 inactive days.':''),confirmLabel:mode==='Tailscale'?'Enable and show QR':'Enable'}))return false;
     if(stopped||!addresses(mode).includes(mac))return false;
     if(mode==='Tailscale'){
       const peers=await discover();
@@ -273,7 +273,74 @@ function questionReply(questions,input){
   });
   return {kind:'question',questions,answers};
 }
-// Passive host API v3 push listener. Never invoke RPC methods or forward the socket.
+// Private v3 connection. No browser-supplied method names or raw host responses.
+let desktop;
+const threadModels=new Map();
+async function choices(){
+ const s=await desktop('getSettings',[]);
+ const models=s.models.filter(m=>m.keySource!=='missing').map(m=>({id:m.id,name:m.name,provider:m.providerName,window:m.contextWindow,limit:m.contextLimit}));
+ return {models,defaultId:s.defaultModelId};
+}
+async function modelControl(ctx,input,session,data,send){
+ const {id,modelId}=input;
+ const allowed=()=>!id||data.threads.some(t=>t.id===id)&&ctx.workspace.threads().some(t=>t.id===id&&visibleThread(t)&&spacesFor(ctx).some(w=>w.enabled&&w.id===t.workspaceId));
+ if(!allowed())return send(403);
+ const {models,defaultId}=await choices();
+ if(!allowed()||!config?.full||devices.get(session.token)!==session||session.until<=Date.now())return send(403);
+ const row=threadModels.get(id);
+ const active=models.find(m=>m.id===row?.modelId)||models.find(m=>m.id===defaultId)||models[0];
+ if(modelId!==undefined){
+  if(typeof id!=='string'||!id||!row||input.confirmDefault!==true||!models.some(m=>m.id===modelId))return send(403);
+  if(session.busy||ctx.threads.running(id)||input.previous!==active?.id)return send(409);
+  session.busy=true;
+  try{
+   await desktop('settings',[{type:'settings.selectModel',threadId:id,modelId}]);
+   threadModels.set(id,{modelId});refreshSpaces();
+   return send(200);
+  }finally{session.busy=false}
+ }
+ const limit=active&&Math.min(active.window,row?.contextLimit??active.limit??Infinity);
+ return send(200,{models,active:active?.id,limit,running:id?ctx.threads.running(id):false});
+}
+async function subscriptions(input,session,send){
+ const secure=session.origin.startsWith('https://');
+ if(session.busy)return send(409);
+ session.busy=true;
+ try{
+  const valid=()=>devices.get(session.token)===session&&session.until>Date.now()&&config?.full;
+  const {action}=input;
+  if(action!=='list'&&!secure)return send(403);
+  let result;
+  if(action==='list'||action==='start'){
+   const {credentials}=await desktop('getSettings',[]);
+   if(!valid())return send(403);
+   const accounts=credentials.filter(c=>['chatgpt-subscription','claude-subscription'].includes(c.authKind));
+   if(action==='list')return send(200,{secure,accounts:accounts.map(c=>({ref:fingerprint(c.id),provider:c.authKind==='chatgpt-subscription'?'ChatGPT':'Claude',connected:c.status==='connected'}))});
+   const account=accounts.find(c=>fingerprint(c.id)===input.ref&&c.authKind==='chatgpt-subscription'&&c.providerId==='openai');
+   if(!account)return send(403);
+   if(session.login)await desktop('cancelChatGptSignIn',[session.login.id]);
+   if(!valid())return send(403);
+   result=await desktop('startChatGptSignIn',[account.id]);
+  }else{
+   const login=session.login;
+   if(!login||input.flow!==login.flow||Date.now()>=login.until)return send(409);
+   if(action==='cancel'){
+    delete session.login;await desktop('cancelChatGptSignIn',[login.id]);return send(200);
+   }
+   if(action!=='complete'||typeof input.callback!=='string'||input.callback.length>8192)return send(400);
+   const url=new URL(input.callback);
+   if(url.origin!=='http://127.0.0.1:1455'||url.pathname!=='/auth/callback'||url.username||url.password||url.hash||!url.searchParams.get('code')||url.searchParams.get('state')!==login.state)return send(400);
+   delete session.login;
+   result=await desktop('completeChatGptSignIn',[login.id,input.callback]);
+   if(result.status==='connected')return send(200,{connected:true});
+   if(result.status!=='retry')return send(409);
+  }
+  const url=new URL(result.authorizeUrl);
+  if(!valid()||url.origin!=='https://auth.openai.com'||url.username||url.password||!url.searchParams.get('state'))return send(403);
+  session.login={id:result.sessionId,flow:randomBytes(16).toString('hex'),state:url.searchParams.get('state'),until:Date.now()+600000};
+  return send(200,{url:url.href,flow:session.login.flow});
+ }catch{return send(409)}finally{session.busy=false}
+}
 const queues=new Map();
 let refreshSpaces,stopQueues,queueConnected=false;
 // workspace.threads() omits archivedAt. Keep only visible IDs from the desktop index.
@@ -304,7 +371,14 @@ function watchQueues(ctx){
  let socket,timer,closed=false;
  const connect=()=>{
   let buffer='',hello=false,skip=false,serial=0,refreshTimer;
-  const pending=new Map();
+  const pending=new Map(),calls=new Map();
+  desktop=(name,args)=>new Promise((resolve,reject)=>{
+   if(!hello||closed||calls.size>=12)return reject(Error('Desktop unavailable'));
+   const id=++serial;
+   const timer=setTimeout(()=>{calls.delete(id);reject(Error('Desktop timeout'))},25000);
+   calls.set(id,p=>{clearTimeout(timer);calls.delete(id);if(p.error!=null)reject(Error('Desktop request failed'));else resolve(p.value)});
+   socket.write(JSON.stringify({t:'call',id,name,args})+'\n');
+  });
   function request(space,offset=0,ids=new Set()){
    const id=++serial;
    pending.set(id,{space,offset,ids});
@@ -323,7 +397,7 @@ function watchQueues(ctx){
    pending.delete(p.id);
    const {space,offset,ids}=page,rows=p.value?.threads;
    if(!Array.isArray(rows)){visibleBySpace.delete(space);return}
-   for(const row of rows)if(row.workspaceId===space&&!row.archivedAt)ids.add(row.id);
+   for(const row of rows)if(row.workspaceId===space&&!row.archivedAt){ids.add(row.id);threadModels.set(row.id,{modelId:row.modelId,contextLimit:row.contextLimit})}
    if(p.value.hasMore&&rows.length)return request(space,offset+rows.length,ids);
    visibleBySpace.set(space,ids);
    for(const v of viewers)if(!queueAllowed(ctx,v.id))v.wake();
@@ -340,7 +414,7 @@ function watchQueues(ctx){
     const line=buffer;buffer='';if(skip){skip=false;continue}
     if(hello&&!line.includes('"queueChanged"')&&!line.includes('"appStateChanged"')&&!line.startsWith('{"t":"reply"'))continue;
     try{
-     const p=JSON.parse(line);if(hello&&p.t==='reply'){receiveIndex(p);continue}if(p.t!=='push')continue;
+     const p=JSON.parse(line);if(hello&&p.t==='reply'){if(calls.has(p.id))calls.get(p.id)(p);else receiveIndex(p);continue}if(p.t!=='push')continue;
      if(!hello){hello=p.name==='hostHello'&&p.payload?.version===3;queueConnected=hello;if(!hello)return socket.destroy();refreshIndex()}
      else if(p.name==='appStateChanged'&&!refreshTimer)refreshTimer=setTimeout(()=>{refreshTimer=null;refreshIndex()},300);
      else if(p.name==='queueChanged')queueUpdate(ctx,p.payload);
@@ -348,7 +422,7 @@ function watchQueues(ctx){
    }
   });
   socket.on('error',()=>socket.destroy());
-  socket.on('close',()=>{hello=false;clearTimeout(refreshTimer);visibleBySpace.clear();if(closed)return;queueConnected=false;queues.clear();for(const v of viewers)v.wake();timer=setTimeout(connect,5000)});
+  socket.on('close',()=>{hello=false;for(const done of calls.values())done({error:true});threadModels.clear();clearTimeout(refreshTimer);visibleBySpace.clear();if(closed)return;queueConnected=false;queues.clear();for(const v of viewers)v.wake();timer=setTimeout(connect,5000)});
  };
  connect();return ()=>{closed=true;visibleBySpace.clear();clearTimeout(timer);socket?.destroy();queues.clear();queueConnected=false};
 }
@@ -480,7 +554,8 @@ function conversation(ctx,id){
     }
   }
   for(const m of visible)if(m.text.length>64000)m.text='…'+m.text.slice(-64000);
-  return {running,gallery,queued:queues.get(id)||[],started:running?started:undefined,requests:pending(ctx,id),messages:visible};
+  const used=events.findLast(e=>e.type==='context.updated')?.contextTokens;
+  return {running,used:Number.isFinite(used)?used:null,modelId:threadModels.get(id)?.modelId,gallery,queued:queues.get(id)||[],started:running?started:undefined,requests:pending(ctx,id),messages:visible};
 }
 // Only send the changed tail. Never relay raw events, script bodies or tool output.
 const viewers=new Set();
@@ -579,7 +654,8 @@ async function act(ctx,input,session,data,send,after){
     if(id?!allowed(id):!data.spaces.some(w=>w.id===input.workspaceId))return send(403);
     const text=input.text.trim(),file=upload(input.file);
     if(!id){
-      const created=await ctx.threads.create({workspaceId:input.workspaceId,title:text.split('\n')[0].slice(0,70)});
+      if(input.modelId!==undefined&&(!(await choices()).models.some(m=>m.id===input.modelId)||!valid()||!config?.full||!spacesFor(ctx).some(w=>w.enabled&&w.id===input.workspaceId)))return send(403);
+      const created=await ctx.threads.create({modelId:input.modelId,workspaceId:input.workspaceId,title:text.split('\n')[0].slice(0,70)});
       id=created.id;
       if(!visibleBySpace.has(input.workspaceId))visibleBySpace.set(input.workspaceId,new Set());
       visibleBySpace.get(input.workspaceId).add(id);
@@ -688,7 +764,7 @@ export default {
     ctx.rpc.handle('pairDevice',async payload=>{
       const current=phoneServer;
       if(!current?.listening||!config)return {};
-      if(!await ctx.ui.confirm({title:'Pair your phone?',message:'Only scan on your own phone. Trust lasts until revoked or inactive for 30 days. '+(config.full?'Includes messaging, attachments, all bots and supported approvals.':'Read-only thread history.'),confirmLabel:'Pair'}))return {};
+      if(!await ctx.ui.confirm({title:'Pair your phone?',message:'Only scan on your own phone. Trust lasts until revoked or inactive for 30 days. '+(config.full?'Includes messaging, attachments, all bots, supported approvals, model changes and ChatGPT reconnection over HTTPS.':'Read-only thread history.'),confirmLabel:'Pair'}))return {};
       if(current!==phoneServer||!current.listening)return {};
       const result=issuePairing(!!payload?.manual);
       if(payload?.manual){await ctx.ui.confirm({title:'Open '+phoneOrigin,message:'Enter '+pairing.code+' within two minutes.',confirmLabel:'Close'});return {manual:true}}
@@ -759,7 +835,7 @@ export default {
         req.url=req.url.slice('/trusted'.length);
         const raw=req.headers.cookie?.split(/; */).find(x=>x.startsWith('pw-trust='))?.slice(9);
         const key=raw&&/^[a-f0-9]{64}$/.test(raw)?fingerprint(raw):undefined;
-        const limit=config.full&&req.url==='/act'?4500000:512;
+        const limit=config.full&&req.url==='/act'?4500000:config.full&&['/subscriptions','/models'].includes(req.url)?10000:512;
         if(limit>512&&devices.get(key)?.origin!==phoneOrigin)return send(401);
         let body='';req.setEncoding('utf8');
         for await(const chunk of req){body+=chunk;if(body.length>limit)return send(413)}
@@ -817,6 +893,8 @@ export default {
           saveTrusted();rememberCookie(res,raw,trustSeconds);
         }
         const data=config.full?mobileSnapshot(ctx):snapshot(ctx);
+        if(config.full&&req.url==='/models')return await modelControl(ctx,input,session,data,send);
+        if(config.full&&req.url==='/subscriptions')return await subscriptions(input,session,send);
         if(config.full&&req.url==='/act')return await act(ctx,input,session,data,send,fn=>res.once('finish',fn));
         if(config.full&&['/chat','/stream','/queuedPreview','/page'].includes(req.url)&&[...data.threads,...data.bots].some(t=>t.id===input.id)){
           if(req.url==='/page')return servePage(ctx,input,send);

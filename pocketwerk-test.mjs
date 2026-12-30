@@ -8,7 +8,19 @@ const source=readFileSync(url,'utf8').replace(/^import .*$/gm,'').replaceAll('im
 const servers={},rpc={},store=new Map(),events=[{type:'turn.started',text:'Hello'},{type:'approval.request',requestId:'pending',action:{kind:'exec',command:'echo ok'}}];
 let code,delivered=[],decided=[];
 function createServer(handle){return Object.assign(new EventEmitter(),{handle,listen(port,ip,cb){servers[port===43873?ip+':43873':ip]=this;this.listening=true;cb?.()},close(){this.listening=false},closeAllConnections(){}})}
-let queueSocket,certOK=true;const deps={process,createSecureServer:(opts,handle)=>{assert.equal(opts.minVersion,'TLSv1.2');return createServer(handle)},createSecureContext:()=>{},X509Certificate:class{validTo='2099-01-01';checkHost(){return true}},execFile:(bin,args,opts,cb)=>{assert.equal(opts.env.TAILSCALE_BE_CLI,'1');if(args[0]==='cert')return cb(!certOK,'fixture');cb(null,JSON.stringify({BackendState:'Running',CertDomains:['phone.test.ts.net'],Self:{DNSName:'phone.test.ts.net.',TailscaleIPs:['100.70.1.1']},Peer:{a:{HostName:'Phone',OS:'android',Online:true,TailscaleIPs:['100.70.1.2']},b:{OS:'iOS',Online:false,TailscaleIPs:['100.70.1.3']}}}))},generateKeyPairSync,isIPv4,existsSync:()=>true,mkdtempSync,writeFileSync,unlinkSync,rmdirSync,tmpdir,realpathSync:p=>p,constants:{O_RDONLY:0,O_NOFOLLOW:1,O_NONBLOCK:2},openSync:()=>77,fstatSync:()=>({size:4,nlink:1,isFile:()=>true}),closeSync:()=>{},homedir:()=>"/test",join:(...args)=>args.join("/"),createConnection:()=>queueSocket=Object.assign(new EventEmitter(),{setEncoding(){},destroy(){},write(line){const {name,id,args:[space]}=JSON.parse(line);assert.equal(name,'listWorkspaceThreads');this.emit('data',JSON.stringify({t:'reply',id,value:{threads:rows.filter(t=>t.workspaceId===space)}})+'\n')}}),createHash,url,createServer,readFileSync:(p,...args)=>p===77?Buffer.from("test"):readFileSync(p,...args),randomBytes,randomInt,networkInterfaces:()=>({utun1:[{address:'10.42.9.1'},{address:'100.70.1.1'}]})};
+let change;
+const fakeSettings={models:[{id:'one',name:'First',contextWindow:1000,contextLimit:800},{id:'two',name:'Second',contextWindow:2000},{id:'missing',keySource:'missing'}],defaultModelId:'one',credentials:[{id:'secret-id',accountEmail:'private',authKind:'chatgpt-subscription',providerId:'openai',status:'connected'}]};
+let queueSocket,certOK=true;const deps={process,createSecureServer:(opts,handle)=>{assert.equal(opts.minVersion,'TLSv1.2');return createServer(handle)},createSecureContext:()=>{},X509Certificate:class{validTo='2099-01-01';checkHost(){return true}},execFile:(bin,args,opts,cb)=>{assert.equal(opts.env.TAILSCALE_BE_CLI,'1');if(args[0]==='cert')return cb(!certOK,'fixture');cb(null,JSON.stringify({BackendState:'Running',CertDomains:['phone.test.ts.net'],Self:{DNSName:'phone.test.ts.net.',TailscaleIPs:['100.70.1.1']},Peer:{a:{HostName:'Phone',OS:'android',Online:true,TailscaleIPs:['100.70.1.2']},b:{OS:'iOS',Online:false,TailscaleIPs:['100.70.1.3']}}}))},generateKeyPairSync,isIPv4,existsSync:()=>true,mkdtempSync,writeFileSync,unlinkSync,rmdirSync,tmpdir,realpathSync:p=>p,constants:{O_RDONLY:0,O_NOFOLLOW:1,O_NONBLOCK:2},openSync:()=>77,fstatSync:()=>({size:4,nlink:1,isFile:()=>true}),closeSync:()=>{},homedir:()=>"/test",join:(...args)=>args.join("/"),createConnection:()=>queueSocket=Object.assign(new EventEmitter(),{setEncoding(){},destroy(){},write(line){const {name,id,args:[space]}=JSON.parse(line);
+if(name!=='listWorkspaceThreads'){
+ let value;
+ if(name==='getSettings')value=fakeSettings;
+ else if(name==='settings'){change=space;value=fakeSettings}
+ else if(name==='startChatGptSignIn'){assert.equal(space,'secret-id');value={sessionId:'private',authorizeUrl:'https://auth.openai.com/api/accounts/authorize?state=demo'}}
+ else if(name==='completeChatGptSignIn'){assert.equal(space,'private');value={status:'connected',settings:fakeSettings}}
+ else assert.equal(name,'cancelChatGptSignIn');
+ this.emit('data',JSON.stringify({t:'reply',id,value})+'\n');return
+}
+this.emit('data',JSON.stringify({t:'reply',id,value:{threads:rows.filter(t=>t.workspaceId===space)}})+'\n')}}),createHash,url,createServer,readFileSync:(p,...args)=>p===77?Buffer.from("test"):readFileSync(p,...args),randomBytes,randomInt,networkInterfaces:()=>({utun1:[{address:'10.42.9.1'},{address:'100.70.1.1'}]})};
 const boot=()=>Function(...Object.keys(deps),source)(...Object.values(deps));
 let mod=boot();
 const rows=[{id:'archived',workspaceId:'a',archivedAt:123,running:true},{id:'visible',workspaceId:'a',running:true},{id:'hidden',workspaceId:'b'}];
@@ -74,12 +86,22 @@ try{
  queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n');
  assert.equal((await upPost('snapshot')).status,200);
  assert.equal((await rpc.control()).phone,'https://'+upHost);
- const secureQR=await rpc.configure(secure),name='phone.test.ts.net:43871';
+ assert.equal((await upPost('subscriptions',{action:'list'})).status,404);
+ assert.equal((await upPost('models',{id:'visible'})).status,404);
+ const secureQR=await rpc.configure({...secure,full:true}),name='phone.test.ts.net:43871';
  assert.ok(secureQR.link.startsWith('https://'+name+'/#pair='));
  const pairTLS=(peer,origin)=>post('pair',{code:secureQR.link.split('=')[1]},peer,origin,secure.mac,name);
  assert.equal((await pairTLS(secure.peer,'http://'+name)).status,403);
  assert.equal((await pairTLS('100.70.1.3','https://'+name)).status,403);
  assert.equal((await pairTLS(secure.peer,'https://'+name)).status,200);
+ const subs=async body=>post('subscriptions',body,secure.peer,'https://'+name,secure.mac,name);
+ const result=await subs({action:'list'});assert.equal(result.status,200);assert.doesNotMatch(JSON.stringify(result.data),/secret-id|private/);
+ const accountRef=result.data.accounts[0].ref;
+ assert.equal((await subs({action:'start',ref:'bad'})).status,403);
+ const start=await subs({action:'start',ref:accountRef});assert.equal(start.status,200);assert.ok(start.data.flow);assert.ok(!start.data.sessionId);
+ const complete={action:'complete',flow:start.data.flow,callback:'http://127.0.0.1:1455/auth/callback?state=demo&code=test'};
+ assert.equal((await subs({...complete,callback:complete.callback.replace('demo','other')})).status,400);
+ assert.deepEqual((await subs(complete)).data,{connected:true});assert.equal((await subs(complete)).status,409);
  await rpc.configure({...c,full:false});assert.ok(!servers['100.70.1.1'].listening);
  await rpc.pairDevice({manual:true});assert.equal((await post('pair',{code})).status,200);
  assert.equal((await post('act',{kind:'send'})).status,404);
@@ -92,6 +114,16 @@ try{
  const restart=async()=>{mod.onStop();mod=boot();await mod.onStart(ctx);queueSocket.emit('data','{"t":"push","name":"hostHello","payload":{"version":3}}\n')};
  await restart();await status('snapshot',{},200);await status('pair',{code},401);
  const s=await status('snapshot',{},200);assert.equal(s.threads.length,1);assert.equal(s.bots.length,1);assert.equal(s.threads[0].botName,"Scout");
+ await status('subscriptions',{action:'start',ref:accountRef},403);
+ for(const id of ['hidden','archived','bot'])await status('models',{id},403);
+ const available=await status('models',{id:'visible'},200);assert.equal(available.limit,800);assert.equal(available.models.length,2);
+ const switchTo={id:'visible',modelId:'two',previous:'one',confirmDefault:true};
+ await status('models',switchTo,409);assert.equal(change,undefined);
+ const original=ctx.threads.running;ctx.threads.running=()=>false;
+ await status('models',{...switchTo,modelId:'missing'},403);
+ await status('models',{...switchTo,confirmDefault:false},403);
+ await status('models',switchTo,200);assert.deepEqual(change,{type:'settings.selectModel',threadId:'visible',modelId:'two'});ctx.threads.running=original;
+ events.push({type:'context.updated',contextTokens:321});assert.equal((await status('chat',{id:'visible'},200)).used,321);events.pop();
  const emitQueue=(name,payload)=>queueSocket.emit('data',JSON.stringify({t:'push',name,payload})+'\n');
  assert.deepEqual(s.threads.map(t=>t.id),['visible']);await status('chat',{id:'archived'},404);
  const queued=[{text:'next',attachments:[{name:'file.txt',id:'../../wrong.txt',path:'/private'}]},{text:'another',attachments:[]}];

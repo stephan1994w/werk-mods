@@ -189,7 +189,7 @@ function chatRow(m){
  return '<section class="reply">'+rich(m.text)+'</section>';
 }
 let channel,requestKey='',chatId='',activeSince,liveState='';
-function endChat(){layoutWatch?.disconnect();thumbWatch?.disconnect();gallery=[];channel?.abort();channel=null;chatId='';requestKey='';activeSince=null;document.body.classList.remove('chatting');$('.reader')?.close()}
+function endChat(){$('#modelSheet')?.close();layoutWatch?.disconnect();thumbWatch?.disconnect();gallery=[];channel?.abort();channel=null;chatId='';requestKey='';activeSince=null;document.body.classList.remove('chatting');$('.reader')?.close()}
 function bottom(){following=true;const log=$('#log');if(log){log.scrollTop=log.scrollHeight;lastBottom=log.scrollTop;$('#jump').hidden=true}}
 async function inspectQueuedFile(file){
  const id=chatId;
@@ -232,6 +232,7 @@ function paintQueue(items=[]){
 function paint(chat,first=false){
  if(!$('#log'))return;
  const log=$('#log'),follow=first||(following&&log.scrollTop>=lastBottom-56);following=follow;
+ $('#modelBar')?.update(chat);
  gallery=chat.gallery||[];
  const receipt=$('#waiting')?.dataset.receipt;
  if(chat.queued?.length||!receipt||chat.running===false||(chat.messages||[]).some(m=>m.role==='You'&&m.text===receipt)){
@@ -273,12 +274,68 @@ function paint(chat,first=false){
 function clock(){if($('#live'))$('#live').textContent=liveState+(activeSince?' for '+Math.max(0,Math.floor((Date.now()-activeSince)/1000))+'s':'')}
 setInterval(clock,1000);
 function chatBack(){return button('<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>','back','goBack')}
+function setupModel(id){
+ const bar=document.createElement('button');bar.id='modelBar';bar.textContent='Model and context';bar.setAttribute('aria-haspopup','dialog');
+ $('#send').before(bar);
+ let info,used=id?null:0,modelId,running=false;
+ const count=n=>n.toLocaleString();
+ function renderBar(){
+  if(!info)return;
+  const model=info.models.find(m=>m.id===(bar.choice||info.active));
+  const limit=bar.choice?Math.min(model.window,model.limit??Infinity):info.limit;
+  const percent=limit&&used!=null?Math.min(100,Math.round(100*used/limit)):null;
+  bar.innerHTML='<b>'+esc(model?.name||'Choose model')+' ⌄</b><span>'+(percent==null?'Context':percent+'% context')+'</span>';
+  bar.dataset.tone=percent>=90?'critical':percent>=70?'warning':'';
+ }
+ bar.update=chat=>{
+  used=chat.used;running=chat.running;
+  if(modelId!==chat.modelId&&info)bar.reload();modelId=chat.modelId;renderBar();
+ };
+ bar.reload=async()=>{
+  try{info=await api('models',{id});renderBar();return true}catch{bar.textContent='Model unavailable. Tap to retry';return false}
+ };
+ bar.onclick=async()=>{
+  if(!await bar.reload()||!bar.isConnected||$('#modelSheet'))return;
+  const sheet=document.createElement('dialog');sheet.id='modelSheet';sheet.setAttribute('aria-label','Model and context');
+  document.body.append(sheet);sheet.onclose=()=>sheet.remove();
+  const current=bar.choice||info.active;
+  const active=info.models.find(m=>m.id===current);
+  const limit=bar.choice?Math.min(active.window,active.limit??Infinity):info.limit;
+  sheet.innerHTML='<section><div class="flex"><h2>Model <span class="typeAccent">and context</span></h2><button class="dismiss">Close</button></div><div class="contextCard"><b>'+(used==null?'Awaiting token count':count(used)+' tokens used')+'</b><small>'+(limit?count(limit)+' token window':'Window unavailable')+'</small>'+(limit&&used!=null?'<progress value="'+used+'" max="'+limit+'"></progress>':'')+'</div><button class="accounts">Manage subscriptions</button><div class="options"></div></section>';
+  sheet.querySelector('.dismiss').onclick=()=>sheet.close();sheet.onclick=e=>{if(e.target===sheet)sheet.close()};
+  sheet.querySelector('.accounts').onclick=()=>{sheet.close();openSettings()};
+  const list=sheet.querySelector('.options');
+  function options(){
+   const locked=id&&(info.running||running);
+   list.innerHTML=locked?'<p>Switch models when this response finishes.</p>':'';
+   for(const m of info.models){
+    const row=document.createElement('button');row.disabled=!!locked;row.setAttribute('aria-pressed',String(m.id===current));
+    row.innerHTML='<div>'+esc(m.name)+'<small>'+esc(m.provider)+' '+(m.window?count(Math.min(m.window,m.limit??Infinity))+' tokens':'')+'</small></div>'+(m.id===current?'✓':'');
+    list.append(row);
+    row.onclick=()=>{
+     if(m.id===current)return sheet.close();
+     if(!id){bar.choice=m.id;renderBar();sheet.close();return}
+     list.innerHTML='<b>Switch to '+esc(m.name)+'?</b><p>Werk also makes this the default for new threads. This thread will use the model’s effort, speed and context settings.</p><button class="primary">Switch and set default</button><button class="cancel">Cancel</button>';
+     sheet.scrollTop=0;list.querySelector('.cancel').onclick=options;
+     list.querySelector('.primary').onclick=async()=>{
+      list.textContent='Switching…';
+      try{await api('models',{id,modelId:m.id,previous:current,confirmDefault:true});await bar.reload();sheet.close()}
+      catch{list.textContent='Switch not confirmed. Reopen the model list to check.'}
+     };
+    };
+   }
+  }
+  options();sheet.showModal();
+ };
+ bar.reload();
+}
 function messageForm(bot=false){return '<form id="send"><label class="clip" aria-label="Attach"><input hidden type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md">+</label><textarea required rows="1" maxlength="12000" aria-label="Message" placeholder="Message '+(bot?'bot':'Werk')+'…"></textarea><button aria-label="Send" class="sendArrow">↑</button></form>'}
 function enterChat(t,chat){
  endChat();$('header').replaceChildren();chatId=t.id;document.body.classList.add('chatting');
  const space=t.bot?'Bot':data.spaces.find(w=>w.id===t.workspaceId)?.name;
  main.innerHTML='<div class="chatTop">'+chatBack()+'<div><b>'+esc(t.title||'Untitled')+'</b><small>'+esc(space)+'</small></div>'+toggle()+'</div><div id="log"><div id="rows"></div><p id="empty">No cached messages yet.</p><div id="decide"></div><div id="live" role="status"></div></div><div id="dock"><button id="jump" hidden aria-label="Jump to latest">↓</button><small id="filename"></small>'+(data.mobile?messageForm(t.bot):'')+'</div>';
  $('.goBack').setAttribute('aria-label','Back');
+ if(data.mobile&&!t.bot)setupModel(t.id);
  trackChat();
  paint(chat,true);if(data.mobile)startStream();
 }

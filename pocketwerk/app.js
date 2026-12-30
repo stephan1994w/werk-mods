@@ -111,7 +111,8 @@ if(location.protocol==='https:'&&location.hostname.endsWith('.ts.net')){
  addEventListener('appinstalled',()=>{installPrompt=null;settings.querySelector('#androidInstall')?.replaceChildren()});
 }
 function openSettings(){
- settings.innerHTML='<section><div class="flex"><h2 id="settingsTitle">Settings</h2><button data-key="closeSettings" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+'<div id="androidInstall"></div>'+connection()+'</section>';
+ settings.innerHTML='<section><div class="flex"><h2 id="settingsTitle">Settings</h2><button data-key="closeSettings" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+'<div id="subscriptions"></div><div id="androidInstall"></div>'+connection()+'</section>';
+ if(data.mobile)loadSubscriptions($('#subscriptions'));
  installControls();
  if(!settings.open)settings.showModal();
 }
@@ -143,7 +144,7 @@ veil.querySelector('button').onclick=reconnect;
 window.addEventListener('offline',()=>{if(data)pause()});
 window.addEventListener('online',reconnect);
 async function api(route,body={}){
- const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),route==='upgrade'?70000:route==='act'||route==='page'?30000:9000);
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),route==='upgrade'?70000:['act','page','subscriptions','models'].includes(route)?30000:9000);
  try{
   const response=await fetch('/trusted/'+route,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
   if(!response.ok)throw Error(String(response.status));return await response.json();
@@ -197,6 +198,7 @@ function newChat(){
  '<div id="dock"><small id="filename"></small>'+messageForm()+'</div>'+
  '<dialog id="spaces" aria-labelledby="spaceTitle"><section><div class="flex"><h2 id="spaceTitle">Choose a <span class="typeAccent">workspace</span></h2><button aria-label="Close" id="closeSpaces"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>'+
  (data.spaces.map((w,i)=>'<button class="row" data-space="'+i+'"><span class="folder f'+i%3+'">'+svg(7+i%3)+'</span><span class="grow">'+esc(w.name)+'</span><span class="chosen">✓</span></button>').join('')||'<p>Enable a workspace in Pocketwerk on your Mac.</p>')+'</section></dialog>';
+ setupModel('');
  const sheet=$('#spaces'),pick=$('#space'),form=$('#send');
  const field=form.querySelector('textarea'),placeholder=field.placeholder;
  for(const control of form.elements)control.disabled=true;
@@ -212,6 +214,49 @@ function newChat(){
  };
 }
 
+async function loadSubscriptions(slot,notice=''){
+ slot.className='card';slot.innerHTML='<b>Subscriptions</b><p>Checking Werk…</p>';
+ const request=body=>api('subscriptions',body);
+ const retry=msg=>{
+  slot.innerHTML='<b>Subscriptions</b><p>'+esc(msg)+'</p><button class="back">Check again</button>';
+  slot.querySelector('button').onclick=()=>loadSubscriptions(slot);
+ };
+ function signIn(result){
+  const {flow,url}=result;
+  const cancel=()=>request({action:'cancel',flow}).catch(()=>{});
+  if(!slot.isConnected){cancel();return}
+  slot.innerHTML='<b>Reconnect ChatGPT</b><p>Sign in with the same account within 10 minutes. The final page may say it can’t connect. That’s expected.</p><a class="authLink" target="_blank" rel="noopener noreferrer">Open OpenAI ↗</a><p>Copy the full address starting with http://127.0.0.1:1455 from your browser. Paste it only here, never in chat.</p><input aria-label="Return address" type="password" autocomplete="off" spellcheck="false" maxlength="8192" placeholder="Paste return address"><p role="status"></p><button class="primary">Finish reconnecting</button><button class="back">Cancel</button>';
+  slot.querySelector('a').href=url;
+  const field=slot.querySelector('input'),[finish,stop]=slot.querySelectorAll('button');
+  stop.onclick=async()=>{field.value='';await cancel();loadSubscriptions(slot)};
+  finish.onclick=async()=>{
+   const callback=field.value.trim();field.value='';
+   finish.disabled=stop.disabled=true;
+   try{
+    const r=await request({action:'complete',flow,callback});
+    if(r.connected){loadSubscriptions(slot,'ChatGPT reconnected');$('#modelBar')?.reload()}
+    else signIn(r);
+   }catch(e){
+    if(e.message!=='400')return retry('Could not confirm sign-in. Check the status before starting again.');
+    slot.querySelector('[role=status]').textContent='Paste the full return address from this sign-in.';
+    finish.disabled=stop.disabled=false;
+   }
+  };
+ }
+ try{
+  const {secure,accounts}=await request({action:'list'});
+  slot.innerHTML='<b>Subscriptions</b>'+(notice?'<p role="status">'+esc(notice)+'</p>':'')+(accounts.length?'':'<p>No subscriptions set up in Werk.</p>');
+  for(const [i,account] of accounts.entries()){
+   const row=document.createElement('div'),gpt=account.provider==='ChatGPT';row.className='subRow';
+   row.innerHTML='<div>'+esc(account.provider)+(accounts.filter(a=>a.provider===account.provider).length>1?' '+(i+1):'')+'<small>'+(account.connected?'Connected':'Check connection')+'</small></div>'+(gpt&&secure?'<button>Reconnect</button>':'<small>'+(gpt?'Needs HTTPS':'Reconnect on Mac')+'</small>');
+   slot.append(row);
+   if(gpt&&secure)row.querySelector('button').onclick=async()=>{
+    row.querySelector('button').disabled=true;
+    try{signIn(await request({action:'start',ref:account.ref}))}catch{retry('Could not start sign-in.')}
+   };
+  }
+ }catch{retry('Could not load subscriptions.')}
+}
 function connection(){
  const l=data.lease;
  return '<div class="card"><b>'+(data.mobile?'Full access':'Read only')+'</b><p>'+data.spaces.length+' workspaces</p><p>'+(data.mobile?'Trusted in this browser until revoked or inactive for 30 days.':'Read-only access. Trust expires after 30 inactive days.')+'</p>'+(l?'<p>EE forwarding: '+esc(l.state)+'<br>Automatic renewal '+(l.enabled?'on':'paused')+(l.expires?'<br>Expires '+esc(new Date(l.expires).toLocaleString()):'')+'</p>'+(l.enabled?button('Refresh Pocketwerk rule','renew','back'):'')+button('Disable phone access','disable','back'):'')+'</div>'+button('Disconnect this device','logout','primary');
@@ -243,7 +288,7 @@ document.addEventListener('submit',e=>{
  if(!id&&!workspaceId){$('#spaces')?.showModal();return}
  perform(async()=>{
    const file=await fromFile(form.querySelector('input[type=file]').files[0]);
-   const sent=await api('act',{kind:'message',id,workspaceId,text,file});
+   const sent=await api('act',{kind:'message',id,workspaceId,text,file,modelId:!id?$('#modelBar')?.choice:undefined});
    if(!id){tab='Threads';project=''}selected=sent.id;saveRoute(!id);
    if(chatId===sent.id){
     form.reset();form.querySelector('textarea').rows=1;$('#filename').textContent='';bottom();

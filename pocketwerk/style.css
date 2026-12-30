@@ -461,3 +461,14 @@ nav{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 .glance .row.task small:has(.threadSpace) strong{margin-right:0;flex:none}
 .row.task .threadSpace{font:italic 15px/1.2 var(--serif);color:color-mix(in srgb,var(--ink) 75%,var(--muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-width:0}
 #groups .task time{font-size:11px;white-space:nowrap}
+
+#modelBar,.subRow,#modelSheet .options button:not(.primary,.cancel){display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;color:var(--ink)}
+#modelBar{font:13px var(--sans);padding:0 12px;min-height:40px;color:var(--muted);background:none}
+#modelBar b{font-weight:550;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)}#modelBar span{flex:none}#modelBar[data-tone=warning] span{color:var(--amber)}#modelBar[data-tone=critical] span{color:var(--pink)}
+#modelSheet{max-height:86dvh;background:var(--paper);overscroll-behavior:contain}#modelSheet .flex{align-items:center}#modelSheet h2{font-size:21px}#modelSheet .typeAccent{margin-left:.18em}#modelSheet .dismiss:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.contextCard{padding:16px;background:var(--frost);border-radius:18px}.contextCard progress{width:100%;accent-color:var(--pink);height:8px;margin-top:12px}
+#modelSheet small,.subRow small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
+.subRow,#modelSheet .options button:not(.primary,.cancel){padding:13px 0;border-top:1px solid var(--rim);border-radius:0;font:15px var(--sans);background:none}
+.subRow{margin-top:10px;padding-bottom:0}.subRow button,#modelSheet .dismiss,.authLink{display:inline-block;border-radius:22px;background:var(--line);font:500 14px var(--sans);padding:12px 14px;color:var(--ink)}
+#modelSheet .accounts,#modelSheet .cancel{padding:14px 0;color:var(--ink);width:100%;font-size:15px}#modelSheet button:disabled{opacity:.6}#modelSheet .primary{width:100%}
+#subscriptions input{box-sizing:border-box;width:100%;font-size:16px;background:var(--line);border-radius:14px;color:inherit;padding:14px;border:none}#subscriptions p{overflow-wrap:anywhere}
