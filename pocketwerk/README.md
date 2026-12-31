@@ -29,6 +29,18 @@ Legacy EE Hub renewal is optional and separate. Previously migrated installation
 
 Mobile updates use an authenticated, thread-scoped POST stream. Tool titles, summaries, file names and supported structured cards are shown, not raw tool payloads. Some card types, artifacts and desktop-only approvals require the Mac. Card replies populate a draft for review. HTTPS links open in a sandboxed viewer; some sites require Chrome instead.
 
+## Continuing a turn
+
+Full-access chats can show Continue for the latest failed, interrupted or stopped turn. Context limits show Condense and continue. This uses Werk’s thread-specific resume intent and leaves your draft untouched. Requests that need sign-in or sandbox recovery may require the Mac.
+
+## Phone uploads
+
+Choose one file and write a message. Sending transfers the file over your paired connection in 1 MB pieces. You can pause, resume or cancel before the message is sent. Keep the tab open. If the network drops, Pocketwerk checks how much arrived before retrying. After repeated failures tap Resume. Closing the tab, restarting Werk or an hour of inactivity can require starting again.
+
+PNG, JPEG, PDF, TXT and Markdown files up to 20 MB become regular Werk attachments. Larger files and other formats stay in a private folder under `~/Pocketwerk Uploads` on your Mac. The message includes the local path, not the file contents. Your agent still needs permission to read that location and support for the file type. Remove saved files manually when no longer needed.
+
+One transfer per paired browser can run at a time. Pocketwerk checks free space before and during upload and leaves 512 MB free. Cancelling keeps your draft. Incomplete uploads expire after an hour without activity. Uploading does not open or run a file.
+
 ## Models, context and subscriptions
 
 With Full access, tap the model above the composer in a regular thread. The percentage shows the last token count reported by Werk against the current context window, not subscription usage. Pick a model before your first message, or switch after an existing response ends. Switching an existing thread also changes Werk’s default for new threads and resets that thread’s effort, speed and context settings. Pocketwerk asks before switching. Model usage may be billed by the selected provider.

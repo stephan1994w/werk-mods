@@ -1,5 +1,6 @@
 import {gunzipSync} from 'node:zlib';
 import {readdirSync} from 'node:fs';
+import * as disk from 'node:fs';
 import {createConnection} from 'node:net';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
@@ -538,6 +539,41 @@ async function savedHistory(id){
   }
   throw Error('History unavailable');
 }
+// Use the same thread-scoped intent as Werk's desktop continuation controls.
+// Never accept a prompt or an intent from the phone for this action.
+const resumedTurns=new Map();
+function continuation(ctx,id,events){
+  if(ctx.threads.running(id)||ctx.storage.get('history')===false||queues.get(id)?.length||pending(ctx,id).length)return;
+  const e=events.findLast(x=>['turn.finished','turn.started','turn.steered','turn.replied','assistant.delta'].includes(x.type));
+  if(e?.type!=='turn.finished'||!Number.isSafeInteger(e.seq)||e.withdrawn||e.errorSource)return;
+  const status=e.status;
+  if(!['failed','step-limit','interrupted','cancelled','context-full'].includes(status))return;
+  if(status==='failed'&&/sign[ -]?in|authentication|api key|unauthorized|invalid credentials|login required|sandbox|safety filter/i.test(e.error||''))return;
+  if(resumedTurns.get(id)===e.seq)return;
+  return {seq:e.seq,status};
+}
+async function continueThread(ctx,id,input,valid,send){
+  if(!config?.full||!queueAllowed(ctx,id))return send(403);
+  const live=ctx.threads.events(id)??[];
+  const saved=live.length?null:await savedHistory(id);
+  if(!valid()||!config?.full||!queueConnected||!queueAllowed(ctx,id))return send(403);
+  const current=ctx.threads.events(id)??[];
+  const offer=continuation(ctx,id,current.length?transcriptEvents(current):saved??[]);
+  if(!offer||offer.seq!==input.seq||offer.status!==input.status)return send(409);
+  const {status,seq}=offer;
+  const after=status==='interrupted'?undefined:status==='cancelled'||status==='step-limit'?'stopped':status;
+  const reason={'context-full':'The context window filled up. Keep further reads focused.',failed:'The previous turn failed.',interrupted:'Werk was interrupted.',cancelled:'I stopped the previous turn and want to continue now.','step-limit':'The previous turn reached its step limit.'}[status];
+  const text=reason+' Continue the task from where you left off. Check the state of interrupted actions before retrying and do not repeat completed work.';
+  resumedTurns.set(id,seq);
+  try{
+    await desktop('messageThread',[id,{text,attachments:[],intent:{kind:'resume',...(after?{after}:{})}}]);
+  }catch(e){
+    // A timeout does not prove the message failed. Do not retry it automatically.
+    if(e.message!=='Desktop timeout'&&resumedTurns.get(id)===seq)resumedTurns.delete(id);
+    return send(502);
+  }
+  return send(200);
+}
 function conversation(ctx,id,events){
   const running=ctx.threads.running(id);
   if(ctx.storage.get('history')===false)return {running,requests:[],messages:[{role:'Pocketwerk',text:'Messages disabled on Mac.'}]};
@@ -583,7 +619,7 @@ function conversation(ctx,id,events){
     }else if(e.type==='turn.finished'){
       reply=null;started=undefined;
       endSteps();
-      if(!['completed','success'].includes(e.status))messages.push({role:'status',text:e.status==='cancelled'?'Stopped':'Turn ended: '+short(e.status)});
+      if(!['completed','success'].includes(e.status))messages.push({role:'status',text:({'cancelled':'Stopped','interrupted':'Interrupted','failed':'Turn failed','context-full':'Context full','step-limit':'Step limit reached'})[e.status]||'Turn ended: '+short(e.status)});
     }
 
   }
@@ -606,7 +642,7 @@ function conversation(ctx,id,events){
   }
   for(const m of visible)if(m.text.length>64000)m.text='…'+m.text.slice(-64000);
   const used=events.findLast(e=>e.type==='context.updated')?.contextTokens;
-  return {running,used:Number.isFinite(used)?used:null,modelId:threadModels.get(id)?.modelId,gallery,queued:queues.get(id)||[],started:running?started:undefined,requests:pending(ctx,id),messages:visible};
+  return {running,continuation:continuation(ctx,id,events),used:Number.isFinite(used)?used:null,modelId:threadModels.get(id)?.modelId,gallery,queued:queues.get(id)||[],started:running?started:undefined,requests:pending(ctx,id),messages:visible};
 }
 // Only send the changed tail. Never relay raw events, script bodies or tool output.
 const viewers=new Set();
@@ -694,14 +730,104 @@ function mobileSnapshot(ctx){
   data.bots=bots.map(b=>({id:b.threadId,title:b.name,bot:true,botStyle:styles.get(b.id),running:ctx.threads.running(b.threadId),phase:phaseOf(ctx.threads.events(b.threadId)??[],ctx.threads.running(b.threadId))}));
   return data;
 }
+// Match Werk's attachment ceiling. The JSON envelope includes base64 and escaped message text.
+const maxUploadBytes=20*1024*1024;
+const maxActionBody=4*Math.ceil(maxUploadBytes/3)+128*1024;
+const attachmentTypes={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',txt:'text/plain',pdf:'application/pdf',md:'text/markdown'};
+// One private staging directory per device. Only complete files can be sent.
+const transfers=new Map(),partBytes=1024*1024;
+// Journal only our own staging files, never completed uploads or pairing tokens.
+function journalTransfers(){
+  trustStore.set('pendingTransfers',[...transfers.values()].map(t=>t.record));
+}
+function removeStaleTransfers(){
+  const base=join(homedir(),'Pocketwerk Uploads');
+  const records=trustStore.get('pendingTransfers');if(!Array.isArray(records)||!records.length)return;
+  for(const r of records){
+    if(!/^upload-[a-zA-Z0-9]{6}$/.test(r?.folder))continue;
+    const dir=join(base,r.folder),file=join(dir,'.partial');
+    try{
+      if(!disk.lstatSync(base).isDirectory()||!disk.lstatSync(dir).isDirectory())continue;
+      const s=disk.lstatSync(file);
+      if(!s.isFile()||s.ino!==r.ino||s.dev!==r.dev)continue;
+      disk.unlinkSync(file);disk.rmdirSync(dir);
+    }catch{}
+  }
+  journalTransfers();
+}
+function discardTransfer(session){
+  const t=transfers.get(session);if(!t)return;
+  transfers.delete(session);clearTimeout(t.timer);
+  try{disk.closeSync(t.fd)}catch{}
+  try{disk.unlinkSync(t.partial)}catch{}
+  try{disk.rmdirSync(t.dir)}catch{}
+  journalTransfers();
+}
+function touchTransfer(session,t){
+  clearTimeout(t.timer);
+  t.timer=setTimeout(()=>discardTransfer(session),60*60*1000);
+}
+function hasRoom(dir,size){
+  const s=disk.statfsSync(dir);
+  return s.bavail*s.bsize>=size+512*1024*1024;
+}
+function transferAllowed(data,t){
+  return t.id?[...data.threads,...data.bots].some(row=>row.id===t.id):data.spaces.some(w=>w.id===t.workspaceId);
+}
+function transferControl(session,data,input,send){
+  const {key,name,size,id,workspaceId}=input,t=transfers.get(session);
+  if(session.busy)return send(409);
+  if(typeof key!=='string'||!(/^[a-f0-9]{32}$/).test(key))return send(400);
+  if(input.cancel){if(t?.key===key)discardTransfer(session);return send(200)}
+  if(!transferAllowed(data,input))return send(403);
+  if(typeof name!=='string'||!name.trim()||/[\/\\\x00-\x1f\x7f]/.test(name)||Buffer.byteLength(name)>240||!Number.isSafeInteger(size)||size<1)return send(400);
+  if(t?.key===key){
+    if(t.name!==name||t.size!==size||t.id!==id||t.workspaceId!==workspaceId)return send(409);
+    touchTransfer(session,t);return send(200,{offset:t.offset});
+  }
+  if(t)return send(423);
+  const base=join(homedir(),'Pocketwerk Uploads');
+  disk.mkdirSync(base,{recursive:true,mode:0o700});
+  const info=disk.lstatSync(base);
+  if(!info.isDirectory()||info.uid!==process.getuid()||(info.mode&0o077))return send(403);
+  if(!hasRoom(base,size))return send(507);
+  const dir=disk.mkdtempSync(join(base,'upload-')),partial=join(dir,'.partial');
+  let fd;
+  try{fd=disk.openSync(partial,'wx+',0o600)}catch(e){disk.rmdirSync(dir);throw e}
+  const {ino,dev}=disk.fstatSync(fd),record={folder:dir.slice(base.length+1),ino,dev};
+  const next={key,name,size,id,workspaceId,dir,partial,fd,record,offset:0};
+  transfers.set(session,next);touchTransfer(session,next);journalTransfers();
+  return send(200,{offset:0});
+}
+async function receivePart(req,session,valid,send){
+  const t=transfers.get(session),offset=Number(req.headers['x-offset']);
+  if(!t||t.key!==req.headers['x-transfer']||offset!==t.offset||offset>=t.size||session.busy)return send(409);
+  const length=Math.min(t.size-offset,partBytes),parts=[];let received=0;
+  for await(const chunk of req){
+    received+=chunk.length;if(received>length)return send(413);
+    parts.push(chunk);
+  }
+  if(received!==length)return send(400);
+  if(!valid())return send(403);
+  if(transfers.get(session)!==t||t.offset!==offset||session.busy)return send(409);
+  if(!hasRoom(t.dir,t.size-offset))return send(507);
+  const bytes=Buffer.concat(parts);let n=0;
+  while(n<length){
+    const wrote=disk.writeSync(t.fd,bytes,n,length-n,offset+n);
+    if(!wrote)return send(507);
+    n+=wrote;
+  }
+  t.offset+=length;touchTransfer(session,t);
+  return send(200,{offset:t.offset});
+}
 function upload(file){
   if(!file)return;
-  const types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',txt:'text/plain',pdf:'application/pdf',md:'text/markdown'};
+  const types=attachmentTypes;
   const name=String(file.name||'');
   const ext=name.split('.').pop().toLowerCase();
   if(!Object.hasOwn(types,ext)||!name.includes('.')||name.length>150||/[\/\\\x00-\x1f]/.test(name)||typeof file.bytes!=='string'||!/^[A-Za-z0-9+/]+=*$/.test(file.bytes))throw Error('Invalid file');
   const data=Buffer.from(file.bytes,'base64');
-  if(!data.length||data.length>3*1024*1024)throw Error('Invalid size');
+  if(!data.length||data.length>maxUploadBytes)throw new RangeError('Invalid size');
   return {name,mediaType:types[ext],data};
 }
 async function act(ctx,input,session,data,send,after){
@@ -719,6 +845,10 @@ async function act(ctx,input,session,data,send,after){
       if(config?.mode!=='WireGuard'||!refreshLease||Date.now()-(session.lastRefresh||0)<60000)return send(409);
       session.lastRefresh=Date.now();await refreshLease();return send(200,leaseInfo());
     }
+    if(input.kind==='continue'){
+      if(!allowed(id))return send(403);
+      return await continueThread(ctx,id,input,valid,send);
+    }
     if(input.kind==='decision'||input.kind==='answer'){
       if(!allowed(id))return send(403);
       const req=pending(ctx,id).find(x=>x.requestId===input.requestId&&x.mobile);
@@ -733,7 +863,12 @@ async function act(ctx,input,session,data,send,after){
     }
     if(input.kind!=='message'||typeof input.text!=='string'||!input.text.trim()||input.text.length>12000)return send(400);
     if(id?!allowed(id):!data.spaces.some(w=>w.id===input.workspaceId))return send(403);
-    const text=input.text.trim(),file=upload(input.file);
+    let text=input.text.trim();
+    const t=transfers.get(session);
+    const staged=input.transfer!==undefined;
+    if(staged&&(!t||input.file||input.transfer!==t.key||t.id!==id||t.workspaceId!==input.workspaceId||t.offset!==t.size))return send(409);
+    let file;
+    try{file=upload(input.file)}catch(e){return send(e instanceof RangeError?413:400)}
     if(!id){
       if(input.modelId!==undefined&&(!(await choices()).models.some(m=>m.id===input.modelId)||!valid()||!config?.full||!spacesFor(ctx).some(w=>w.enabled&&w.id===input.workspaceId)))return send(403);
       const created=await ctx.threads.create({modelId:input.modelId,workspaceId:input.workspaceId,title:text.split('\n')[0].slice(0,70)});
@@ -741,11 +876,41 @@ async function act(ctx,input,session,data,send,after){
       if(!visibleBySpace.has(input.workspaceId))visibleBySpace.set(input.workspaceId,new Map());
       visibleBySpace.get(input.workspaceId).set(id,undefined);
     }
+    let localPath;
+    if(staged){
+      if(!valid()||!config?.full||transfers.get(session)!==t||!transferAllowed(mobileSnapshot(ctx),{id}))return send(403);
+      const stat=disk.fstatSync(t.fd),entry=disk.lstatSync(t.partial);
+      if(stat.size!==t.size||stat.nlink!==1||!entry.isFile()||entry.ino!==stat.ino||entry.dev!==stat.dev)return send(409);
+      const ext=t.name.split('.').pop().toLowerCase();
+      if(t.size<=maxUploadBytes&&t.name.includes('.')&&Object.hasOwn(attachmentTypes,ext)){
+        file={name:t.name,mediaType:attachmentTypes[ext],data:disk.readFileSync(t.fd)};
+      }else{
+        const safe=t.name.replace(/[^\p{L}\p{N}_. -]/gu,'_').replace(/^[. -]+/,'')||'file';
+        localPath=join(t.dir,safe);
+        text+='\n\nLocal file on Mac: '+JSON.stringify(localPath);
+      }
+    }
     const attachments=file?[await ctx.threads.saveAttachment(id,file)]:[];
     const current=mobileSnapshot(ctx);
     if(!valid()||![...current.threads,...current.bots].some(t=>t.id===id))return send(403);
+    if(staged){
+      if(transfers.get(session)!==t)return send(409);
+      // Linking is atomic and never overwrites an existing file.
+      if(localPath)disk.linkSync(t.partial,localPath);
+      discardTransfer(session);
+    }
     // Werk returns null for immediate dispatch, or a queue ID when held.
-    const queueId=await ctx.bots.deliver(id,{text,attachments});
+    let queueId;
+    try{queueId=await ctx.bots.deliver(id,{text,attachments})}
+    catch(e){
+      if(localPath){
+        try{
+          const s=disk.lstatSync(localPath);
+          if(s.ino===t.record.ino&&s.dev===t.record.dev){disk.unlinkSync(localPath);disk.rmdirSync(t.dir)}
+        }catch{}
+      }
+      throw e;
+    }
     return send(200,{id,queued:typeof queueId==='string'});
   }finally{session.busy=false}
 }
@@ -765,6 +930,7 @@ const trustSeconds=30*86400;
 const fingerprint=token=>createHash('sha256').update(token).digest('hex');
 let trustStore;
 function saveTrusted(){
+  for(const d of transfers.keys())if(devices.get(d.token)!==d)discardTransfer(d);
   const rows=[];
   for(const [digest,d] of devices)if(d.origin===phoneOrigin)rows.push({digest,id:d.id,last:d.last,until:d.until});
   trustStore.set('trustedDevices',rows);
@@ -842,7 +1008,7 @@ function historyFor(events){
 }
 export default {
   async onStart(ctx){
-    stopSetup=setup(ctx);setConfig(ctx.storage.get('connection'));loadTrusted(ctx);
+    stopSetup=setup(ctx);setConfig(ctx.storage.get('connection'));loadTrusted(ctx);removeStaleTransfers();
     stopQueues=watchQueues(ctx);
     ctx.onThreadEvent(id=>{for(const v of viewers)if(v.id===id)v.wake()});
     const files=new Map([...assets.keys()].map(path=>[path,path.endsWith('.png')?Buffer.from(readFileSync(new URL('.'+path.replace('.png','.b64'),import.meta.url),'utf8'),'base64'):readFileSync(new URL('.'+(path==='/'?'/index.html':path),import.meta.url))]));
@@ -921,15 +1087,31 @@ export default {
         if(req.method==='GET'&&files.has(req.url)){
           res.writeHead(200,{'Content-Type':assets.get(req.url)});return res.end(files.get(req.url));
         }
-        if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return send(403);
+        const binary=req.url==='/trusted/part';
+        if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!==(binary?'application/octet-stream':'application/json'))return send(403);
         if(!req.url.startsWith('/trusted/'))return send(401);
         req.url=req.url.slice('/trusted'.length);
         const raw=req.headers.cookie?.split(/; */).find(x=>x.startsWith('pw-trust='))?.slice(9);
         const key=raw&&/^[a-f0-9]{64}$/.test(raw)?fingerprint(raw):undefined;
-        const limit=config.full&&req.url==='/act'?4500000:config.full&&['/subscriptions','/models'].includes(req.url)?10000:512;
-        if(limit>512&&devices.get(key)?.origin!==phoneOrigin)return send(401);
-        let body='';req.setEncoding('utf8');
-        for await(const chunk of req){body+=chunk;if(body.length>limit)return send(413)}
+        if(binary){
+          const device=devices.get(key);
+          const valid=()=>!!device&&device===devices.get(key)&&device.origin===origin&&device.until>Date.now()&&listener===phoneServer&&config?.full&&allowed(req.socket);
+          if(!valid())return send(403);
+          return await receivePart(req,device,()=>{
+            const t=transfers.get(device);if(!t||!valid())return false;
+            const spaces=spacesFor(ctx).filter(w=>w.enabled);
+            return !t.id?spaces.some(w=>w.id===t.workspaceId):ctx.bots.all().some(b=>b.threadId===t.id)||ctx.workspace.threads().some(row=>row.id===t.id&&visibleThread(row)&&spaces.some(w=>w.id===row.workspaceId));
+          },send);
+        }
+        const limit=config.full&&req.url==='/transfer'?4096:config.full&&req.url==='/act'?maxActionBody:config.full&&['/subscriptions','/models'].includes(req.url)?10000:512;
+        if(limit>512&&(devices.get(key)?.origin!==phoneOrigin||devices.get(key)?.until<=Date.now()))return send(401);
+        if(limit===maxActionBody&&Number(req.headers['content-length'])>limit)return send(413);
+        let body='',received=0;req.setEncoding('utf8');
+        for await(const chunk of req){
+          received+=limit===maxActionBody?Buffer.byteLength(chunk):chunk.length;
+          if(received>limit)return send(413);
+          body+=chunk;
+        }
         const input=JSON.parse(body);
         if(!allowed(req.socket))return send(403);
         prune();
@@ -987,6 +1169,7 @@ export default {
         if(['/snapshot','/thread','/chat','/stream'].includes(req.url)&&
           (!queueConnected||spacesFor(ctx).some(w=>w.enabled&&!visibleBySpace.has(w.id))))return send(503);
         const data=config.full?mobileSnapshot(ctx):snapshot(ctx);
+        if(config.full&&req.url==='/transfer')return transferControl(session,data,input,send);
         if(config.full&&req.url==='/models')return await modelControl(ctx,input,session,data,send);
         if(config.full&&req.url==='/subscriptions')return await subscriptions(input,session,send);
         if(config.full&&req.url==='/act')return await act(ctx,input,session,data,send,fn=>res.once('finish',fn));
@@ -1016,11 +1199,11 @@ export default {
           return send(200,conversation(ctx,id,events));
         }
         send(404);
-      }catch{send(400)}
+      }catch(e){send(e.code==='ENOSPC'?507:400)}
     };
     startPhone(ctx,handle);
     homeRouter=ctx.secrets?.get('EE_HOME_GATEWAY')||ctx.storage.get('legacyGateway');
     if(typeof homeRouter==='string'&&/^(?:[a-f0-9]{1,2}:){5}[a-f0-9]{1,2}$/.test(homeRouter))stopRenewal=startRenewal(ctx);
   },
-  onStop(){stopRenewal?.();stopSetup?.();stopQueues?.();for(const v of viewers)v.stop();stopPhone?.();pairing=undefined;devices.clear();}
+  onStop(){for(const d of transfers.keys())discardTransfer(d);stopRenewal?.();stopSetup?.();stopQueues?.();for(const v of viewers)v.stop();stopPhone?.();pairing=undefined;devices.clear();}
 };
