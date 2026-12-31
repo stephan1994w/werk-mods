@@ -330,11 +330,76 @@ function connection(){
  const l=data.lease;
  return '<div class="card"><b>'+(data.mobile?'Full access':'Read only')+'</b><p>'+data.spaces.length+' workspaces</p><p>'+(data.mobile?'Trusted in this browser until revoked or inactive for 30 days.':'Read-only access. Trust expires after 30 inactive days.')+'</p>'+(l?'<p>EE forwarding: '+esc(l.state)+'<br>Automatic renewal '+(l.enabled?'on':'paused')+(l.expires?'<br>Expires '+esc(new Date(l.expires).toLocaleString()):'')+'</p>'+(l.enabled?button('Refresh Pocketwerk rule','renew','back'):'')+button('Disable phone access','disable','back'):'')+'</div>'+button('Disconnect this device','logout','primary');
 }
-function fromFile(file){return new Promise((resolve,reject)=>{
- if(!file)return resolve();
- if(file.size>3145728||!file.size||!/[.](png|jpe?g|txt|md|pdf)$/i.test(file.name))return reject(Error('Choose a PNG, JPG, PDF, TXT or MD up to 3 MB.'));
- const reader=new FileReader();reader.onerror=()=>reject(Error('Cannot read this file.'));reader.onload=()=>resolve({name:file.name,bytes:reader.result.split(',')[1]});reader.readAsDataURL(file);
-})}
+let cancelTransfer;
+const chunkSize=1024*1024;
+function fileSize(bytes){return bytes<chunkSize?Math.ceil(bytes/1024)+' KB':(bytes/chunkSize).toFixed(1)+' MB'}
+function fileSummary(file){
+ const native=file.size<=20*chunkSize&&/[.](png|jpe?g|txt|md|pdf)$/i.test(file.name);
+ return file.name+' ('+fileSize(file.size)+')'+(native?'':' — saved to Pocketwerk Uploads on your Mac');
+}
+function transferPanel(form){
+ const panel=document.createElement('section');panel.className='transfer';
+ panel.innerHTML='<div><span role="status"></span><button type="button">Pause</button><button type="button">Cancel</button></div><progress aria-label="Upload progress"></progress>';
+ form.before(panel);return panel;
+}
+async function sendFile(form,file,id,workspaceId){
+ if(!file.size||new TextEncoder().encode(file.name).length>240)throw Error('Choose a nonempty file with a shorter name.');
+ const key=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ const meta={key,id,workspaceId,name:file.name,size:file.size};
+ const panel=transferPanel(form),meter=panel.querySelector('progress'),label=panel.querySelector('span');
+ const [toggle,cancel]=panel.querySelectorAll('button');
+ let offset=0,held=false,cancelled=false,controller,wake,retries=0,complete=false;
+ meter.max=file.size;meter.value=0;
+ function update(){
+  label.textContent=(held?'Paused':retries?'Reconnecting…':'Uploading')+' '+Math.floor(offset*100/file.size)+'%';
+  toggle.textContent=held?'Resume':'Pause';meter.value=offset;
+ }
+ toggle.onclick=()=>{held=!held;update();controller?.abort();wake?.()};
+ cancelTransfer=cancel.onclick=()=>{cancelled=true;controller?.abort();wake?.()};
+ async function request(route,body,headers){
+  controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),60000);
+  try{
+   const response=await fetch('/trusted/'+route,{method:'POST',headers,body,redirect:'error',signal:controller.signal});
+   if(!response.ok)throw Error(String(response.status));
+   return (await response.json()).offset;
+  }finally{clearTimeout(timeout)}
+ }
+ try{
+  let sync=true;
+  while(!cancelled){
+   if(!form.isConnected)throw Error('cancelled');
+   update();
+   if(held){await new Promise(resolve=>wake=resolve);sync=true;continue}
+   try{
+    let next;
+    if(sync)next=await request('transfer',JSON.stringify(meta),{'Content-Type':'application/json'});
+    else{
+     const bytes=await file.slice(offset,offset+chunkSize).arrayBuffer();
+     if(held||cancelled)continue;
+     next=await request('part',bytes,{'Content-Type':'application/octet-stream','X-Transfer':key,'X-Offset':String(offset)});
+    }
+    if(!Number.isSafeInteger(next)||next<0||next>file.size||(!sync&&next!==Math.min(offset+chunkSize,file.size)))throw Error('400');
+    if(next>offset)retries=0;
+    offset=next;sync=false;
+    if(offset===file.size&&!held&&!cancelled){complete=true;return key}
+   }catch(e){
+    if(held||cancelled)continue;
+    if(e.name==='NotReadableError')throw Error('Cannot read this file. Choose it again.');
+    if(!['AbortError','TypeError'].includes(e.name)&&!['409','503'].includes(e.message))throw e;
+    sync=true;retries++;update();
+    if(retries>=5){held=true;retries=0;continue}
+    await new Promise(resolve=>{const timer=setTimeout(resolve,retries*1000);wake=()=>{clearTimeout(timer);resolve()}});
+   }
+  }
+  throw Error('cancelled');
+ }finally{
+  cancelTransfer=undefined;panel.remove();
+  if(!complete)releaseTransfer(key);
+ }
+}
+function releaseTransfer(key){
+ fetch('/trusted/transfer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,cancel:true}),redirect:'error'}).catch(()=>{});
+}
 function inlineError(target,text){
  if(!target?.isConnected)return;
  const note=document.createElement('p');note.className='inlineError';note.role='alert';note.textContent=text;
@@ -344,10 +409,15 @@ async function perform(action,target=$('#send')||main){
  if(busy||paused)return;busy=true;++seq;
  main.querySelectorAll('.inlineError').forEach(n=>n.remove());
  const controls=Array.from(target.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)'));
+ if(target.id==='send')controls.push(...document.querySelectorAll('#space:not(:disabled),#modelBar:not(:disabled)'));
  controls.forEach(b=>b.disabled=true);target.setAttribute('aria-busy','true');
  try{await action()}catch(e){
+  if(e.message==='cancelled')return;
   if(e.message==='401')lock('Session ended. Pair again.');
-  else inlineError(target,/^(Choose|Cannot read)/.test(e.message)?e.message:e.message==='409'?'This request has changed. Check the latest response.':e.message==='413'?'Choose a file up to 3 MB.':target.id==='send'?'Delivery unconfirmed. Check the chat before sending again.':'Could not confirm this action. Check Werk before retrying.');
+  else if(e.message==='423')inlineError(target,'Another upload is active. Finish or cancel it first. Inactive uploads expire after an hour.');
+  else if(e.message==='507')inlineError(target,'Not enough free space on your Mac. Free up space and try again.');
+  else if(e.message==='transfer')inlineError(target,'Upload failed. Check the file and your access to this chat. Your message was not sent.');
+  else inlineError(target,/^(Choose|Cannot read)/.test(e.message)?e.message:e.message==='409'?'This request has changed. Check the latest response.':e.message==='413'?'This request is too large. Try sending less text.':target.id==='send'?'Delivery unconfirmed. Check the chat before sending again.':'Could not confirm this action. Check Werk before retrying.');
  }finally{busy=false;target.removeAttribute('aria-busy');controls.forEach(b=>b.disabled=false)}
 }
 document.addEventListener('submit',e=>{
@@ -356,8 +426,18 @@ document.addEventListener('submit',e=>{
  const id=selected,workspaceId=data.spaces[$('#space')?.value]?.id;
  if(!id&&!workspaceId){$('#spaces')?.showModal();return}
  perform(async()=>{
-   const file=await fromFile(form.querySelector('input[type=file]').files[0]);
-   const sent=await api('act',{kind:'message',id,workspaceId,text,file,modelId:!id?$('#modelBar')?.choice:undefined});
+   const file=form.querySelector('input[type=file]').files[0];
+   const modelId=!id?$('#modelBar')?.choice:undefined;
+   let transfer;
+   if(file){
+    try{transfer=await sendFile(form,file,id,workspaceId)}
+    catch(e){if(['401','423','507','cancelled'].includes(e.message)||/^(Choose|Cannot read)/.test(e.message))throw e;throw Error('transfer')}
+   }
+   let sent;
+   try{
+    if(!form.isConnected||id!==selected||(!id&&workspaceId!==data.spaces[$('#space')?.value]?.id))return;
+    sent=await api('act',{kind:'message',id,workspaceId,text,transfer,modelId});
+   }finally{if(transfer&&!sent)releaseTransfer(transfer)}
    if(!id){tab='Threads';project=''}selected=sent.id;saveRoute(!id);
    if(chatId===sent.id){
     form.reset();form.querySelector('textarea').rows=1;$('#filename').textContent='';bottom();

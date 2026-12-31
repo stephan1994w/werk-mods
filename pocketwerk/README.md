@@ -1,4 +1,4 @@
-# Pocketwerk for macOS · preview build
+# Pocketwerk for macOS 1.0.0
 
 Open the Pocketwerk sidebar in Werk. Leave Werk open and your Mac awake. Access is off until you confirm. Use one private VPN, not a public proxy. Never forward TCP 43871 or 43873.
 
@@ -7,7 +7,7 @@ Open the Pocketwerk sidebar in Werk. Leave Werk open and your Mac awake. Access 
 
 Check the VPN address matches your Mac app; tunnel detection alone does not identify the provider. Full access is preselected. Choose Read only if preferred, review workspace access, then enable. Read-only shares thread history; full access includes messages, files, all bots and supported approvals with your Mac permissions. New workspaces follow Werk permissions. Pair with your phone camera, not the VPN scanner. Pairing codes expire after two minutes or five attempts. With Tailscale, choose Enable and show QR. Confirm once on the Mac, then scan and open the link. The sidebar updates automatically. Use Switch VPN or Edit access or connection to change settings. Confirming a replacement unpairs all browsers.
 
-The chat header shows the thread and workspace. To open a saved HTML preview, tap its card in the conversation. **Close** returns to the same chat.
+The chat header shows the thread and workspace. To open a saved HTML preview, tap its card in the conversation. Choose **Auto**, **Phone** or **Desktop** to resize the preview without reloading it. **Close** returns to the same chat.
 
 ### Install on Android (Tailscale only)
 
@@ -28,6 +28,18 @@ In browser-only mode, HTTP is protected by the VPN, not TLS. Only open the addre
 Legacy EE Hub renewal is optional and separate. Previously migrated installations can retain the gateway identifier locally. Renewal requires WireGuard mode. Leave the gateway secret blank unless maintaining an existing compatible EE mapping. Setting it activates checks for the fixed UDP 51822 → 51820 mapping on a matching home gateway. Pause renewal separately from phone access. New profiles do not require this feature.
 
 Mobile updates use an authenticated, thread-scoped POST stream. Tool titles, summaries, file names and supported structured cards are shown, not raw tool payloads. Some card types, artifacts and desktop-only approvals require the Mac. Card replies populate a draft for review. HTTPS links open in a sandboxed viewer; some sites require Chrome instead.
+
+## Continuing a turn
+
+Full-access chats can show Continue for the latest failed, interrupted or stopped turn. Context limits show Condense and continue. This uses Werk’s thread-specific resume intent and leaves your draft untouched. Requests that need sign-in or sandbox recovery may require the Mac.
+
+## Phone uploads
+
+Choose one file and write a message. Sending transfers the file over your paired connection in 1 MB pieces. You can pause, resume or cancel before the message is sent. Keep the tab open. If the network drops, Pocketwerk checks how much arrived before retrying. After repeated failures tap Resume. Closing the tab, restarting Werk or an hour of inactivity can require starting again.
+
+PNG, JPEG, PDF, TXT and Markdown files up to 20 MB become regular Werk attachments. Larger files and other formats stay in a private folder under `~/Pocketwerk Uploads` on your Mac. The message includes the local path, not the file contents. Your agent still needs permission to read that location and support for the file type. Remove saved files manually when no longer needed.
+
+One transfer per paired browser can run at a time. Pocketwerk checks free space before and during upload and leaves 512 MB free. Cancelling keeps your draft. Incomplete uploads expire after an hour without activity. Uploading does not open or run a file.
 
 ## Models, context and subscriptions
 

@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-const {chromium}=createRequire(import.meta.url)('playwright-core');
-const browser=await chromium.launch({channel:'chrome'});
+const {chromium,webkit}=createRequire(import.meta.url)('playwright-core');
+const browser=process.env.WEBKIT?await webkit.launch():await chromium.launch({channel:'chrome'});
 try{
- const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
+ const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:!!process.env.WEBKIT});
  page.setDefaultTimeout(4000);
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
@@ -18,9 +18,29 @@ try{
  ]};
  const messages=[{role:'Schedule',prompt:true,text:'Daily check'},{role:'Werk',text:'Checked'}];
  const requests=[{questions:[{type:'choice',prompt:'Pick one',recommended:'Second option',options:[{label:'First option'},{label:'Second option',description:'More detail'}]},{type:'text',prompt:'Notes',multiline:true},{type:'text',prompt:'Additional notes',multiline:true}]}];
- let offline=false;
+ let offline=false,offset=0,dropped=false,cancelled=false,block=false,sends=0;
+ const offsets=[],resumed=[];
  await page.route('**/*',route=>{
   const path=new URL(route.request().url()).pathname;
+  if(path==='/trusted/transfer'){
+   if(route.request().postDataJSON().cancel){offset=0;cancelled=true}
+   return route.fulfill({json:{offset}});
+  }
+  if(path==='/trusted/part'){
+   if(block)return;
+   offsets.push(Number(route.request().headers()['x-offset']));
+   offset+=route.request().postDataBuffer().length;
+   if(!dropped){dropped=true;return route.abort()}
+   return route.fulfill({json:{offset}});
+  }
+  if(path==='/trusted/act'){
+   const body=route.request().postDataJSON();
+   if(body.kind==='continue'){resumed.push(body);return route.fulfill({json:{}})}
+   assert.ok(body.transfer);assert.ok(!body.file);sends++;
+   return route.fulfill({json:{id:'one',queued:false}});
+  }
+  if(path==='/trusted/page')return route.fulfill({json:{file:'test.html',assets:[['test.html',Buffer.from('<input>').toString('base64')]]}});
+  if(path==='/preview-frame/test.html')return route.fulfill({path:fileURLToPath(new URL('./pocketwerk/preview-frame.html',import.meta.url))});
   if(path==='/trusted/stream')return; // Keep the live request open until aborted.
   if(path.startsWith('/trusted/')){
    const json={snapshot,chat:{messages,requests},thread:messages,models:{models:[]}}[path.slice(9)];
@@ -61,32 +81,78 @@ try{
   assert.deepEqual(colors.slice(0,3),Array(3).fill(colors[4]));assert.notEqual(colors[3],colors[4]);
  }
  for(const tab of ['Bots','Threads']){
-  await page.click(`[data-key="${tab}"]`);
-  await page.click('[data-key="New"]');
-  await back.click();
+  const tabButton=page.locator(`[data-key="${tab}"]`);
+  await tabButton.tap();
+  await page.tap('[data-key="New"]');
+  await back.tap();
   assert.equal(new URL(page.url()).hash,'#/'+tab.toLowerCase());
  }
- await page.click('[data-key="New"]');
- await page.click('#space');await page.click('[data-space]');
- await page.locator('#send textarea').focus();await page.keyboard.press('Shift+Tab');
- assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Attach file');
- const picker=page.waitForEvent('filechooser');await page.keyboard.press('Enter');
+ await page.tap('[data-key="New"]');
+ await page.tap('#space');await page.tap('[data-space]');
+ const picker=page.waitForEvent('filechooser');
+ if(process.env.WEBKIT)await page.tap('#send .clip');
+ else{
+  await page.locator('#send textarea').focus();await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Attach file');
+  await page.keyboard.press('Enter');
+ }
  await (await picker).setFiles({name:'note.txt',mimeType:'text/plain',buffer:Buffer.from('fixture')});
- await back.click();assert.equal(prompts,1);
+ await back.tap();assert.equal(prompts,1);
  const browserBack=()=>page.evaluate(()=>new Promise(resolve=>{
   window.addEventListener('popstate',()=>resolve(location.hash),{once:true});history.back();
  }));
  assert.ok((await browserBack()).startsWith('#/new'));
  assert.equal(await page.locator('#send input').evaluate(el=>el.files.length),1);
  assert.equal(prompts,2);
+ block=true;await page.fill('#send textarea','Draft');await page.tap('#send .sendArrow');
+ await page.tap('.transfer button:text("Pause")');
+ assert.ok(await page.isDisabled('#space'));assert.ok(await page.isDisabled('#modelBar'));
+ await page.evaluate(()=>lock());await page.waitForFunction(()=>!busy);assert.equal(sends,0);
  await page.goto('about:blank');await page.goto(home+'#/pocket');
- await page.getByText('Example',{exact:true}).click();
+ await page.getByText('Example',{exact:true}).tap();
+ await page.waitForSelector('#decide textarea');
+ await page.evaluate(()=>{gallery=[{key:'demo',title:'Demo',files:[{file:'test.html'}]}];pageViewer('demo')});
+ const previewInput=page.frameLocator('.pageBody iframe').locator('input');await previewInput.fill('keep');
+ await page.setViewportSize({width:844,height:390});
+ await page.waitForFunction(()=>document.querySelector('.viewSizes output').textContent==='1440 × 900');
+ assert.deepEqual(await previewInput.evaluate(()=>[innerWidth,innerHeight]),[1440,900]);
+ await page.tap('[data-size=Phone]');assert.equal(await previewInput.evaluate(()=>innerWidth),390);
+ await page.tap('[data-size=Desktop]');await page.setViewportSize({width:390,height:844});
+ assert.equal(await previewInput.evaluate(()=>innerWidth),1440);
+ await page.tap('[data-size=Auto]');assert.ok(await previewInput.evaluate(()=>innerWidth<=390));
+ assert.equal(await previewInput.inputValue(),'keep');await browserBack();await page.waitForSelector('.pageViewer',{state:'detached'});
+ const clip=page.locator('#send input[type=file]');
+ assert.equal(await clip.getAttribute('accept'),null);
+ const movie={name:'movie.mp4',mimeType:'video/mp4',buffer:Buffer.alloc(1024*1024+13,1)};
+ await clip.setInputFiles(movie);await page.fill('#send textarea','Look at this');
+ assert.match(await page.textContent('#filename'),/Pocketwerk Uploads/);
+ block=true;await page.tap('#send .sendArrow');
+ await page.tap('.transfer button:text("Pause")');
+ await page.waitForSelector('.transfer button:text("Resume")');
+ await page.tap('.transfer button:text("Cancel")');
+ await page.waitForSelector('.transfer',{state:'detached'});
+ assert.equal(await page.inputValue('#send textarea'),'Look at this');assert.equal(sends,0);
+ await page.waitForFunction(()=>!document.querySelector('#send button').disabled);
+ block=false;await page.tap('#send .sendArrow');
+ await page.waitForSelector('.transfer button:text("Pause")');
+ await page.tap('.transfer button:text("Pause")');await page.tap('.transfer button:text("Resume")');
+ await page.waitForFunction(()=>document.querySelector('#send textarea').value==='');
+ assert.ok(cancelled);assert.equal(sends,1);assert.deepEqual(offsets,[0,1024*1024]);
+ await page.fill('#send textarea','Unsent draft');
+ const showOffer=async(status,running=false)=>page.evaluate(({status,running})=>paint({messages,requests:[],running,continuation:{seq:42,status}}),{status,running});
+ await showOffer('failed',true);assert.equal(await page.locator('#continueTurn').count(),0);
+ await showOffer('context-full');assert.equal(await page.textContent('#continueTurn'),'Condense and continue');
+ await showOffer('failed');assert.equal(await page.textContent('#continueTurn'),'Continue');
+ await page.evaluate(()=>{const b=document.querySelector('#continueTurn');b.click();b.click()});
+ await page.waitForSelector('#continueTurn',{state:'detached'});
+ assert.deepEqual(resumed,[{kind:'continue',seq:42,status:'failed',id:'one'}]);
+ assert.equal(await page.inputValue('#send textarea'),'Unsent draft');await page.fill('#send textarea','');
  await page.waitForSelector('#decide textarea');
  const tag=page.locator('#decide .choiceTag');
  assert.equal(await tag.count(),1);assert.ok(await tag.isVisible());
  assert.equal(await page.locator('#decide :checked').count(),0);
- await tag.click();assert.ok(await page.locator('#decide input[value="1"]').isChecked());
- await page.locator('#decide input[value="0"]').check();
+ await tag.tap();assert.ok(await page.locator('#decide input[value="1"]').isChecked());
+ await page.locator('#decide input[value="0"]').tap();
  assert.equal(await tag.textContent(),'Recommended');
  assert.deepEqual(await page.evaluate(()=>{
   const box=document.createElement('div');
@@ -95,7 +161,7 @@ try{
  }),['Recommended','$10','Plain']);
  assert.equal(await page.locator('.speaker.me').textContent(),'Schedule');
  await page.locator('#decide textarea').last().fill('unfinished');
- await back.click();assert.equal(prompts,3);
+ await back.tap();assert.equal(prompts,3);
  assert.ok((await browserBack()).includes('thread=one'));assert.equal(prompts,4);
  await page.fill('#send textarea','draft');
  offline=true;
@@ -112,7 +178,7 @@ try{
  messages.push({role:'Werk',text:'New reply'});
  await page.evaluate(()=>poll());await page.waitForSelector('#rows > div:nth-child(38)');
  assert.equal(await page.locator('#log').evaluate(el=>el.scrollTop),123);
- await page.click('#jump');messages.push({role:'Werk',text:'Another reply'});
+ await page.tap('#jump');messages.push({role:'Werk',text:'Another reply'});
  await page.evaluate(()=>poll());await page.waitForSelector('#rows > div:nth-child(39)');
  assert.ok(await page.locator('#log').evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop<2));
  // At the history limit a long row drops out and all later indices shift.

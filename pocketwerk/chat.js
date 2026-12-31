@@ -86,7 +86,7 @@ main.addEventListener('input',e=>{
   if(e.target.matches('.custom'))field.querySelectorAll('input[type=radio]').forEach(x=>x.checked=false);
  }
  if(e.target.matches('#dock textarea')){e.target.rows=Math.min(5,Math.max(1,e.target.value.split('\n').length,Math.ceil(e.target.value.length/38)))}
- if(e.target.matches('#dock input[type=file]'))$('#filename').textContent=e.target.files[0]?.name||'';
+ if(e.target.matches('#dock input[type=file]'))$('#filename').textContent=e.target.files[0]?fileSummary(e.target.files[0]):'';
 });
 main.addEventListener('click',e=>{
  const a=e.target.closest('a');if(a){e.preventDefault();openLink(a)}
@@ -142,24 +142,43 @@ function pageViewer(key){
  const id=chatId,page=gallery.find(p=>p.key===key);if(!page||document.querySelector('.pageViewer[open]'))return;
  build=key;saveRoute();
  const dialog=document.createElement('dialog');dialog.className='reader pageViewer';
- dialog.innerHTML='<div><b></b><section class="pageTabs"></section><button type="button" aria-label="Close preview and return to chat"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M6 18L18 6"/></svg>Close</button></div><section class="pageBody"></section>';
+ dialog.innerHTML='<div><b></b><section class="pageTabs"></section><section class="viewSizes" aria-label="Preview size" role="group"><button data-size="Phone">Phone</button><button data-size="Auto">Auto</button><button data-size="Desktop">Desktop</button><output></output></section><button type="button" aria-label="Close preview and return to chat"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M6 18L18 6"/></svg>Close</button></div><section class="pageBody"></section>';
  dialog.setAttribute('aria-label',page.title);
  dialog.querySelector('b').textContent=page.title;
  dialog.querySelector('b').hidden=page.files.length>1;
  const body=dialog.querySelector('.pageBody'),tabs=dialog.querySelector('.pageTabs');
+ const sizes=dialog.querySelector('.viewSizes'),orientation=matchMedia('(orientation: landscape)');
+ let mode='Auto';
+ function fit(){
+  const frame=body.querySelector('iframe');
+  if(!frame||!dialog.open)return;
+  const desktop=mode==='Desktop'||(mode==='Auto'&&orientation.matches);
+  const phone=mode==='Phone'&&orientation.matches;
+  const w=desktop?1440:phone?390:body.clientWidth,h=desktop?900:phone?844:body.clientHeight;
+  if(!w||!h)return;
+  const scale=Math.min(body.clientWidth/w,body.clientHeight/h,1);
+  frame.style.width=w+'px';frame.style.height=h+'px';
+  frame.style.transform='translate(-50%,-50%) scale('+scale+')';
+  sizes.querySelector('output').textContent=w+' × '+h;
+  for(const b of sizes.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.size===mode));
+ }
+ sizes.onclick=e=>{if(e.target.dataset.size){mode=e.target.dataset.size;fit()}};
+ const observer=new ResizeObserver(fit);observer.observe(body);
+ orientation.addEventListener('change',fit);
  let index=0,run=0,cleanup=()=>{};
  async function load(thumbnail=false){
-  cleanup();const seq=++run;body.textContent='Loading preview…';
+  cleanup();sizes.hidden=true;const seq=++run;body.textContent='Loading preview…';
   try{
    const data=await api('page',{id,key:page.key,index,thumbnail});if(!dialog.open||seq!==run||id!==chatId)return;
    if(thumbnail){body.replaceChildren(picture(data.png));return}
    const frame=document.createElement('iframe');frame.title=page.title;frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';
    function ready(e){if(e.source!==frame.contentWindow||e.data!=='pocketwerk-frame-ready'||!e.ports[0])return;cleanup();e.ports[0].postMessage(data);e.ports[0].close()}
-   cleanup=()=>window.removeEventListener('message',ready);window.addEventListener('message',ready);frame.src='preview-frame/'+encodeURIComponent(page.files[index].file.split('/').pop());body.replaceChildren(frame);
+   cleanup=()=>window.removeEventListener('message',ready);window.addEventListener('message',ready);frame.src='preview-frame/'+encodeURIComponent(page.files[index].file.split('/').pop());sizes.hidden=false;body.replaceChildren(frame);fit();
   }catch{if(seq!==run||!dialog.open)return;if(!thumbnail)return load(true);body.textContent='This preview is unavailable.'}
  }
  function populate(){tabs.replaceChildren();tabs.hidden=page.files.length<2;page.files.forEach((f,i)=>{const b=document.createElement('button');b.textContent=f.label;b.setAttribute('aria-pressed',String(i===index));b.onclick=()=>{index=i;populate()};tabs.append(b)});load()}
  function finish(){
+  observer.disconnect();orientation.removeEventListener('change',fit);
   dialog.onclose=null;cleanup();dialog.remove();
   if(chatId===id&&build===key&&!document.querySelector('.pageViewer[open]')){build='';saveRoute(true)}
  }
@@ -194,7 +213,7 @@ function chatRow(m){
  return '<section class="reply">'+rich(m.text)+'</section>';
 }
 let channel,requestKey='',chatId='',activeSince,liveState='';
-function endChat(){$('#modelSheet')?.close();layoutWatch?.disconnect();thumbWatch?.disconnect();gallery=[];channel?.abort();channel=null;chatId='';requestKey='';activeSince=null;document.body.classList.remove('chatting');$('.reader')?.close()}
+function endChat(){cancelTransfer?.();$('#modelSheet')?.close();layoutWatch?.disconnect();thumbWatch?.disconnect();gallery=[];channel?.abort();channel=null;chatId='';requestKey='';activeSince=null;document.body.classList.remove('chatting');$('.reader')?.close()}
 function bottom(){following=true;const log=$('#log');if(log){log.scrollTop=log.scrollHeight;lastBottom=log.scrollTop;$('#jump').hidden=true}}
 async function inspectQueuedFile(file){
  const id=chatId;
@@ -233,6 +252,27 @@ function paintQueue(items=[]){
  tray.innerHTML='<summary><b>Queued <span class="countTag">'+items.length+'</span></b><span>'+(files.length?files.length+' attachment'+(files.length===1?'':'s'):'Waiting')+'</span><div>'+esc(first.text)+'</div>'+(first.files?.length?chip(first.files[0],false):'')+'</summary><div class="qscroll">'+items.map((q,i)=>'<article><small>'+(i===0?'Up next':'Message '+(i+1))+'</small><div>'+esc(q.text)+'</div>'+(q.files||[]).map(file=>chip(file)).join('')+'</article>').join('')+'</div>';
  tray.onclick=e=>{const button=e.target.closest('button[data-file]');if(button)inspectQueuedFile(files[Number(button.dataset.file)])};
  tray.rendered=key;
+}
+function paintContinuation(chat){
+ const offer=data?.mobile&&!chat.running&&!requests.length&&!chat.queued?.length?chat.continuation:null;
+ const previous=$('#continueTurn');
+ if(!offer){previous?.remove();return}
+ if(previous?.dataset.seq===String(offer.seq)&&previous.dataset.status===offer.status)return;
+ previous?.remove();
+ const id=chatId,button=document.createElement('button');
+ button.id='continueTurn';button.type='button';button.dataset.seq=String(offer.seq);button.dataset.status=offer.status;
+ button.textContent=offer.status==='context-full'?'Condense and continue':'Continue';
+ button.onclick=()=>{
+  if(busy||paused||id!==chatId)return;
+  perform(async()=>{
+   button.disabled=true;
+   try{
+    await api('act',{kind:'continue',id,seq:offer.seq,status:offer.status});
+    button.remove();if(chatId===id)await syncChat().catch(handleSyncError);
+   }finally{button.disabled=false}
+  },$('#log'));
+ };
+ $('#live').before(button);
 }
 function paint(chat,first=false){
  if(!$('#log'))return;
@@ -277,6 +317,7 @@ function paint(chat,first=false){
  while(rows.children.length>display.length)rows.lastChild.remove();
  const key=JSON.stringify(chat.requests||[]);
  if(key!==requestKey){requests=chat.requests||[];requestKey=key;$('#decide').innerHTML=decisions()}
+ paintContinuation(chat);
  const running=chat.running??item(selected)?.running;
  activeSince=running&&Number.isFinite(chat.started)?chat.started:null;
  liveState=requests.length?'Waiting for you':running?(messages.some(m=>m.status==='working')?'Working':messages.at(-1)?.role==='Werk'?'Writing':'Working'):'';
@@ -348,7 +389,7 @@ function setupModel(id){
  };
  bar.reload();
 }
-function messageForm(bot=false){return '<form id="send"><label class="clip"><input aria-label="Attach file" type="file" accept=".png,.jpg,.jpeg,.pdf,.txt,.md">+</label><textarea required rows="1" maxlength="12000" aria-label="Message" placeholder="Message '+(bot?'bot':'Werk')+'…"></textarea><button aria-label="Send" class="sendArrow">↑</button></form>'}
+function messageForm(bot=false){return '<form id="send"><label class="clip"><input aria-label="Attach file" type="file">+</label><textarea required rows="1" maxlength="12000" aria-label="Message" placeholder="Message '+(bot?'bot':'Werk')+'…"></textarea><button aria-label="Send" class="sendArrow">↑</button></form>'}
 function enterChat(t,chat){
  endChat();$('header').replaceChildren();chatId=t.id;document.body.classList.add('chatting');
  const space=t.bot?'Bot':data.spaces.find(w=>w.id===t.workspaceId)?.name;
