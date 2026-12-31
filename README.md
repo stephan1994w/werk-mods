@@ -2,9 +2,9 @@
 
 **Take n8n Werk with you.** Check which threads are running, open a preview and answer a question from your phone. Your Mac keeps doing the work.
 
-[Install with Werk](#install-with-werk) &nbsp; | &nbsp; [Download Pocketwerk only](https://github.com/stephan1994w/werk-mods/releases/download/pocketwerk-preview-1/pocketwerk.zip) &nbsp; | &nbsp; [Other Werk mods](#other-werk-mods)
+[Install with Werk](#install-with-werk) &nbsp; | &nbsp; [Download Pocketwerk only](https://github.com/stephan1994w/werk-mods/releases/download/pocketwerk-v1.0.0/pocketwerk.zip) &nbsp; | &nbsp; [Other Werk mods](#other-werk-mods)
 
-An unofficial macOS preview. You’ll need n8n Werk running on an awake Mac, a phone browser and a private connection through [Tailscale](https://tailscale.com/download) or [WireGuard](https://www.wireguard.com/install/). No separate phone app required.
+Pocketwerk is an unofficial macOS mod. You’ll need n8n Werk running on an awake Mac, a phone browser and a private connection through [Tailscale](https://tailscale.com/download) or [WireGuard](https://www.wireguard.com/install/). No separate phone app required.
 
 <a id="install-with-werk-on-macos"></a>
 
@@ -25,7 +25,7 @@ Install only Pocketwerk from https://github.com/stephan1994w/werk-mods/tree/main
 <details>
 <summary>Prefer to install manually? Download just Pocketwerk.</summary>
 
-1. [Download pocketwerk.zip (preview 1)](https://github.com/stephan1994w/werk-mods/releases/download/pocketwerk-preview-1/pocketwerk.zip) and unzip it. Review the code before installing. Mods can run code on your Mac.
+1. [Download pocketwerk.zip (v1.0.0)](https://github.com/stephan1994w/werk-mods/releases/download/pocketwerk-v1.0.0/pocketwerk.zip) and unzip it. Review the code before installing. Mods can run code on your Mac.
 2. Quit Werk. In Finder press **⌘⇧G** and open `~/Library/Application Support/n8n Werk/`. Create a `mods` folder if needed.
 3. Move any existing `pocketwerk` folder somewhere safe outside `mods` first. Copy the extracted `pocketwerk` folder into `mods`. Check that `mods/pocketwerk/mod.json` exists.
 4. Reopen Werk, review permissions and enable Pocketwerk for your chosen workspaces.

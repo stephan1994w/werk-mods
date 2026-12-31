@@ -1,4 +1,4 @@
-# Pocketwerk for macOS · preview build
+# Pocketwerk for macOS 1.0.0
 
 Open the Pocketwerk sidebar in Werk. Leave Werk open and your Mac awake. Access is off until you confirm. Use one private VPN, not a public proxy. Never forward TCP 43871 or 43873.
 
@@ -7,7 +7,7 @@ Open the Pocketwerk sidebar in Werk. Leave Werk open and your Mac awake. Access 
 
 Check the VPN address matches your Mac app; tunnel detection alone does not identify the provider. Full access is preselected. Choose Read only if preferred, review workspace access, then enable. Read-only shares thread history; full access includes messages, files, all bots and supported approvals with your Mac permissions. New workspaces follow Werk permissions. Pair with your phone camera, not the VPN scanner. Pairing codes expire after two minutes or five attempts. With Tailscale, choose Enable and show QR. Confirm once on the Mac, then scan and open the link. The sidebar updates automatically. Use Switch VPN or Edit access or connection to change settings. Confirming a replacement unpairs all browsers.
 
-The chat header shows the thread and workspace. To open a saved HTML preview, tap its card in the conversation. **Close** returns to the same chat.
+The chat header shows the thread and workspace. To open a saved HTML preview, tap its card in the conversation. Choose **Auto**, **Phone** or **Desktop** to resize the preview without reloading it. **Close** returns to the same chat.
 
 ### Install on Android (Tailscale only)
 
